@@ -1,0 +1,68 @@
+{
+  "name": "TravelMate - Error Alerts",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "f439a425-29a8-411e-9e3e-abd61abaa2c8",
+      "name": "Error Trigger"
+    },
+    {
+      "parameters": {
+        "chatId": "7462813859",
+        "text": "=⚠️ <b>TravelMate workflow failed</b>\nWorkflow: {{ $json.workflow.name }}\nFailed node: {{ $json.execution.lastNodeExecuted }}\nError: {{ String($json.execution.error.message).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }}\nExecution ID: {{ $json.execution.id }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "1d819474-0bd0-4ffc-a766-c2c69507292b",
+      "name": "Send a text message",
+      "webhookId": "29653f55-fc30-4ddf-a929-87138d9603dc",
+      "credentials": {
+        "telegramApi": {
+          "id": "ofHGtC5ImTI63LAb",
+          "name": "Telegram account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "d57d45b1-c9a7-4965-9e8d-287a26ec275e",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "afeddca4458fc7b92912d5be306a14764ff31092ee90f992a8b6e9e690340f1d"
+  },
+  "nodeGroups": [],
+  "id": "twv4zW6FOW3JBk81",
+  "tags": []
+}
