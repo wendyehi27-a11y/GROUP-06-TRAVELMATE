@@ -1,9 +1,8 @@
 # Component 03 – Central Database
-Owner: Aminat
+Owner: Aminat Ajagbe
+
 Platform: Supabase (PostgreSQL)
 
-## Files
-- schema.sql – tables, rules, views and access policies (based on Suleman's starter draft)
-- seed.sql – sample destinations, packages, departures, suppliers and staff
+- schema.sql – all tables, business rules, functions, views and access policies. Run first, once.
+- seed.sql – sample catalogue (staff, destinations, packages, departures, suppliers) and sample transactions covering every status. Run second, once.
 
-Status: base schema adopted; fixes and sample transaction data in progress.
