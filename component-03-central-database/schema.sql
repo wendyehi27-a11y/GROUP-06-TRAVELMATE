@@ -1,8 +1,14 @@
 -- =====================================================================
 -- TravelMate (Group 06) - schema.sql
+-- Component 3: Central Database and Record Management (owner: Aminat Ajagbe)
+-- Based on the starter draft by Suleman Joseph (Component 11).
+--
 -- Target: Supabase (PostgreSQL 15+). Run ONCE on an EMPTY project:
 --   Supabase > SQL Editor > New query > paste this whole file > Run.
--- Then run seed.sql for the sample catalogue data.
+--   If Supabase warns that tables are created without Row Level Security,
+--   choose "Run without RLS": section 17 enables RLS on every table itself.
+-- Then run seed.sql for the sample data.
+-- The whole file runs as one transaction: if any part fails, nothing is created.
 --
 -- Rules from the capstone brief:
 --   * Sample information and simulated transactions only (no real customers).
@@ -11,6 +17,7 @@
 -- Default currency is NGN. Change the default in packages if the group decides otherwise.
 -- =====================================================================
 
+begin;
 
 -- ---------------------------------------------------------------------
 -- 0. Reference number sequences (CUS-00001, ENQ-00001, BKG-00001 ...)
@@ -239,7 +246,9 @@ create table if not exists quotations (
 
 -- ---------------------------------------------------------------------
 -- 7. Bookings (Component 6C, 6D)
---    travel dates are copied from the departure automatically if left empty.
+--    With a package departure: package, travel dates and capacity are handled
+--    automatically. Without one (Customised Travel, Accommodation, Transport):
+--    package and departure stay empty and a travel start date is required.
 -- ---------------------------------------------------------------------
 create table if not exists bookings (
   id                      bigint generated always as identity primary key,
@@ -249,9 +258,9 @@ create table if not exists bookings (
                           on update cascade on delete restrict,
   quotation_id            bigint unique references quotations(id)
                           on update cascade on delete set null,
-  package_id              bigint not null references packages(id)
+  package_id              bigint references packages(id)
                           on update cascade on delete restrict,
-  departure_id            bigint not null references package_departures(id)
+  departure_id            bigint references package_departures(id)
                           on update cascade on delete restrict,
   group_trip_id           bigint references group_trips(id)
                           on update cascade on delete set null,
@@ -488,6 +497,10 @@ create table if not exists communication_log (
   customer_id      bigint references customers(id)  on update cascade on delete set null,
   enquiry_id       bigint references enquiries(id)  on update cascade on delete set null,
   booking_id       bigint references bookings(id)   on update cascade on delete set null,
+  quotation_id     bigint references quotations(id) on update cascade on delete set null,
+  payment_id       bigint references payments(id)   on update cascade on delete set null,
+  reservation_id   bigint references reservations(id) on update cascade on delete set null,
+  support_ticket_id bigint references support_tickets(id) on update cascade on delete set null,
   channel          text not null default 'Email'
                    check (channel in ('Email','Telegram','Slack','SMS','Internal')),
   event_type       text not null,
@@ -517,6 +530,11 @@ create index if not exists idx_payment_entries_pay    on payment_entries (paymen
 create index if not exists idx_support_customer       on support_tickets (customer_id);
 create index if not exists idx_comm_log_customer      on communication_log (customer_id);
 create index if not exists idx_comm_log_booking       on communication_log (booking_id, event_type);
+create index if not exists idx_comm_log_enquiry       on communication_log (enquiry_id, event_type);
+create index if not exists idx_comm_log_quotation     on communication_log (quotation_id, event_type);
+create index if not exists idx_comm_log_payment       on communication_log (payment_id, event_type);
+create index if not exists idx_comm_log_reservation   on communication_log (reservation_id, event_type);
+create index if not exists idx_comm_log_ticket        on communication_log (support_ticket_id, event_type);
 create index if not exists idx_scraped_hash           on scraped_listings (content_hash);
 
 
@@ -578,15 +596,25 @@ begin
 end;
 $$;
 
--- Before a booking is saved: copy travel dates from the departure and refuse overbooking
+-- Before a booking is saved:
+--   * with a departure: fill in the package and travel dates, refuse overbooking,
+--     and refuse a departure that belongs to a different package
+--   * without a departure: travel start date is required (no capacity check)
 create or replace function bookings_capacity_guard()
 returns trigger
 language plpgsql
 as $$
 declare
-  dep           record;
+  dep            record;
   v_other_booked integer;
 begin
+  if new.departure_id is null then
+    if new.travel_start_date is null then
+      raise exception 'A booking without a package departure needs a travel start date';
+    end if;
+    return new;
+  end if;
+
   select * into dep
     from package_departures
    where id = new.departure_id
@@ -594,6 +622,12 @@ begin
 
   if not found then
     raise exception 'Departure % does not exist', new.departure_id;
+  end if;
+
+  if new.package_id is null then
+    new.package_id := dep.package_id;
+  elsif new.package_id <> dep.package_id then
+    raise exception 'Departure % does not belong to package %', new.departure_id, new.package_id;
   end if;
 
   if new.travel_start_date is null then
@@ -786,7 +820,79 @@ begin
 end;
 $$;
 
--- 15e. Attach the triggers
+-- 15e. Convert an Accepted quotation into a booking (Component 6C)
+--   Usage (SQL):           select * from convert_quotation_to_booking(1);
+--   Usage (n8n / Lovable): Supabase RPC "convert_quotation_to_booking"
+--                          with {"p_quotation_id": 1}
+--   * Only quotations with status Accepted can be converted.
+--   * Calling it twice for the same quotation returns the existing booking
+--     instead of creating a second one (safe for n8n retries).
+--   * The booking copies customer, package, departure, dates, travellers and
+--     the quotation total. Its payment record is created automatically.
+--   * Capacity is checked by the booking rules above.
+--   * The linked enquiry is set to Converted to Booking.
+create or replace function convert_quotation_to_booking(p_quotation_id bigint)
+returns bookings
+language plpgsql
+as $$
+declare
+  q       quotations%rowtype;
+  v_book  bookings%rowtype;
+begin
+  select * into q from quotations where id = p_quotation_id for update;
+  if not found then
+    raise exception 'Quotation % does not exist', p_quotation_id;
+  end if;
+
+  select * into v_book from bookings where quotation_id = q.id;
+  if found then
+    return v_book;
+  end if;
+
+  if q.status <> 'Accepted' then
+    raise exception 'Quotation % has status %, only Accepted quotations can become bookings',
+      q.quotation_ref, q.status;
+  end if;
+
+  insert into bookings (customer_id, quotation_id, package_id, departure_id,
+                        travel_start_date, travel_end_date, number_of_travellers,
+                        total_amount, status)
+  values (q.customer_id, q.id, q.package_id, q.departure_id,
+          q.travel_start_date, q.travel_end_date, q.number_of_travellers,
+          q.total_estimated_cost, 'Pending')
+  returning * into v_book;
+
+  if q.enquiry_id is not null then
+    update enquiries
+       set status = 'Converted to Booking'
+     where id = q.enquiry_id;
+  end if;
+
+  return v_book;
+end;
+$$;
+
+-- 15f. Expire quotations past their validity date (Component 6B)
+--   Run daily from an n8n Schedule Trigger: Supabase RPC "expire_quotations".
+--   Returns the number of quotations changed to Expired.
+create or replace function expire_quotations()
+returns integer
+language plpgsql
+as $$
+declare
+  v_count integer;
+begin
+  update quotations
+     set status = 'Expired'
+   where status in ('Sent','Awaiting Response')
+     and valid_until is not null
+     and valid_until < current_date;
+  get diagnostics v_count = row_count;
+  return v_count;
+end;
+$$;
+
+-- 15g. Attach the triggers
 create or replace trigger trg_bookings_capacity_guard
   before insert or update on bookings
   for each row execute function bookings_capacity_guard();
@@ -1009,6 +1115,49 @@ select (select count(*) from customers)                                         
        (select count(*) from bookings where status = 'Completed')                          as completed_trips;
 
 
+-- Customer history: previous bookings and communication history per customer
+-- (Component 2A, Component 12E)
+create or replace view v_customer_history with (security_invoker = true) as
+select c.id,
+       c.customer_ref,
+       c.full_name,
+       c.email,
+       c.phone,
+       c.travel_preferences,
+       c.created_at                                                   as registered_at,
+       coalesce(b.total_bookings, 0)                                  as total_bookings,
+       coalesce(b.active_bookings, 0)                                 as active_bookings,
+       coalesce(b.completed_trips, 0)                                 as completed_trips,
+       (coalesce(b.non_cancelled_bookings, 0) > 1)                    as is_repeat_customer,
+       b.booking_refs,
+       b.last_travel_date,
+       coalesce(e.total_enquiries, 0)                                 as total_enquiries,
+       coalesce(m.messages_logged, 0)                                 as messages_logged,
+       m.last_contact_at
+  from customers c
+  left join (
+        select customer_id,
+               count(*)                                                        as total_bookings,
+               count(*) filter (where status in ('Pending','Confirmed','Awaiting Information')) as active_bookings,
+               count(*) filter (where status = 'Completed')                    as completed_trips,
+               count(*) filter (where status <> 'Cancelled')                   as non_cancelled_bookings,
+               string_agg(booking_ref, ', ' order by travel_start_date)        as booking_refs,
+               max(travel_start_date)                                          as last_travel_date
+          from bookings
+         group by customer_id
+       ) b on b.customer_id = c.id
+  left join (
+        select customer_id, count(*) as total_enquiries
+          from enquiries
+         group by customer_id
+       ) e on e.customer_id = c.id
+  left join (
+        select customer_id, count(*) as messages_logged, max(sent_at) as last_contact_at
+          from communication_log
+         group by customer_id
+       ) m on m.customer_id = c.id;
+
+
 -- ---------------------------------------------------------------------
 -- 17. Row Level Security
 --     * Staff (logged-in users) get full access to every table.
@@ -1044,11 +1193,10 @@ create policy public_read_open_packages on packages
 create policy public_read_departures on package_departures
   for select to anon using (status in ('Open','Full'));
 
--- =====================================================================
--- End of schema.sql
--- =====================================================================
 
--- Data API access (this project does not grant it automatically)
+-- ---------------------------------------------------------------------
+-- 18. Data API access (this project does not grant it automatically)
+-- --------------------------------------------------------------------- (this project does not grant it automatically)
 grant usage on schema public to anon, authenticated, service_role;
 
 -- n8n (service_role)
@@ -1065,3 +1213,15 @@ grant select on destinations, packages, package_departures to anon;
 -- Logged-in staff: access is still limited by the row-level security policies
 grant all on all tables in schema public to authenticated;
 grant all on all sequences in schema public to authenticated;
+
+-- Business functions: only staff and n8n may call them (not website visitors)
+revoke execute on function convert_quotation_to_booking(bigint) from public, anon;
+revoke execute on function expire_quotations()                  from public, anon;
+grant  execute on function convert_quotation_to_booking(bigint) to authenticated, service_role;
+grant  execute on function expire_quotations()                  to authenticated, service_role;
+
+commit;
+
+-- =====================================================================
+-- End of schema.sql
+-- =====================================================================
