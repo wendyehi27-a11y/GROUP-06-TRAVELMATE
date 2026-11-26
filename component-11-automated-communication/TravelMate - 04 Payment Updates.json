@@ -1,0 +1,428 @@
+{
+  "name": "TravelMate - 04 Payment Updates",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "travelmate-payment",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        -112
+      ],
+      "id": "f995d8e6-0c7e-4d09-a659-8cad55a2d906",
+      "name": "Receive Payment Webhook",
+      "webhookId": "d997acf5-a8b5-42fb-970d-6fa33eae7932"
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json;\nconst payload = raw.body || raw;\nconst eventType = String(payload.type || 'UPDATE').toUpperCase();\nconst record = payload.record || {};\nconst oldRecord = payload.old_record || null;\n\n// Only notify on these 4 brief statuses (ignore 'Not Paid')\nconst actionableStatuses = [\n  'Awaiting Verification',\n  'Partially Paid',\n  'Fully Paid',\n  'Refunded'\n];\n\nconst status = String(record.status || '').trim();\nconst hasValidId = Boolean(record.id);\nconst isActionableStatus = actionableStatuses.includes(status);\n\n// On UPDATE, verify that status or amount_recorded actually changed\nlet meaningfulChange = true;\nif (eventType === 'UPDATE' && oldRecord) {\n  const oldStatus = String(oldRecord.status || '').trim();\n  const newRecorded = Number(record.amount_recorded ?? 0);\n  const oldRecorded = Number(oldRecord.amount_recorded ?? 0);\n  meaningfulChange = (status !== oldStatus) || (newRecorded !== oldRecorded);\n}\n\nreturn [{\n  json: {\n    shouldProcess: hasValidId && isActionableStatus && meaningfulChange,\n    eventType,\n    paymentId: record.id || null,\n    bookingId: record.booking_id || null,\n    status\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        -112
+      ],
+      "id": "2cbb2989-b1d1-44ee-a781-af1595923432",
+      "name": "Inspect Payment Event"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "95201b31-c463-45f5-9648-41a3879fff50",
+              "leftValue": "={{ $json.shouldProcess }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        448,
+        -112
+      ],
+      "id": "95e26e01-11f6-4a7b-96fb-d4adb7b49e55",
+      "name": "Should Process?"
+    },
+    {
+      "parameters": {
+        "url": "=https://bozgjvmfpucogxllohef.supabase.co/rest/v1/payments?id=eq.{{ $json.paymentId }}&select=*",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        672,
+        -112
+      ],
+      "id": "5606c20a-21b9-44d8-98c9-7cab52a04eed",
+      "name": "Get Payment",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "QsoW50Xk2Z2CqC1O",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "=https://bozgjvmfpucogxllohef.supabase.co/rest/v1/bookings?id=eq.{{ $json.booking_id }}&select=*",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        896,
+        -112
+      ],
+      "id": "df63d132-eeea-4582-b016-b870a3bff7ae",
+      "name": "Get Booking",
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "supabaseApi": {
+          "id": "QsoW50Xk2Z2CqC1O",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "=https://bozgjvmfpucogxllohef.supabase.co/rest/v1/customers?id=eq.{{ $json.customer_id }}&select=*",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1120,
+        -112
+      ],
+      "id": "f2b61f9a-54b5-444d-868f-5abf595a6d29",
+      "name": "Get Customer",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "QsoW50Xk2Z2CqC1O",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const esc = (s) => String(s == null ? '' : s)\n  .replace(/&/g, '&amp;')\n  .replace(/</g, '&lt;')\n  .replace(/>/g, '&gt;');\n\nconst fmtNaira = (n) => '₦' + Number(n || 0).toLocaleString('en-NG', { maximumFractionDigits: 2 });\n\n// Pull records from the 3 upstream lookup nodes\nconst p = $('Get Payment').first().json || {};\nconst b = $('Get Booking').first().json || {};\nconst c = $('Get Customer').first().json || {};\n\nconst status = String(p.status || 'Awaiting Verification').trim();\nconst showBalance = status !== 'Refunded';\nconst bookingRef = b.booking_ref || 'Pending Ref';\nconst paymentRef = p.payment_ref || 'N/A';\nconst txnRef = p.last_payment_reference || 'N/A';\nconst paymentDate = p.last_payment_date || 'N/A';\nconst customerName = c.full_name || [c.first_name, c.last_name].filter(Boolean).join(' ') || c.name || 'Valued Traveller';\nconst customerEmail = String(c.email || '').trim();\n\n// Exact column names from public.payments\nconst expected = Number(p.expected_amount ?? 0);\nconst recorded = Number(p.amount_recorded ?? 0);\nconst balance = p.outstanding_balance != null\n  ? Number(p.outstanding_balance)\n  : Math.max(0, expected - recorded);\n\nlet emailSubject = '';\nlet headline = '';\nlet introLine = '';\nlet eventType = 'Payment update';\nlet emoji = '💳';\n\n// Strict rule: ONLY state paid in full when status === 'Fully Paid'\nif (status === 'Fully Paid') {\n  emoji = '✅';\n  eventType = 'Payment acknowledgement';\n  emailSubject = `Payment Received in Full — Booking ${bookingRef}`;\n  headline = 'Payment Confirmed in Full';\n  introLine = `Thank you, ${esc(customerName)}. We confirm that your payment of <strong>${fmtNaira(recorded)}</strong> has been recorded and your booking <strong>${esc(bookingRef)}</strong> is now <strong>Fully Paid</strong>.`;\n} else if (status === 'Partially Paid') {\n  emoji = '🧾';\n  eventType = 'Payment acknowledgement';\n  emailSubject = `Partial Payment Recorded — Booking ${bookingRef} (Balance: ${fmtNaira(balance)})`;\n  headline = 'Partial Payment Acknowledgement';\n  introLine = `Thank you, ${esc(customerName)}. We confirm that <strong>${fmtNaira(recorded)}</strong> has been recorded toward your booking <strong>${esc(bookingRef)}</strong>, leaving an outstanding balance of <strong>${fmtNaira(balance)}</strong>.`;\n} else if (status === 'Awaiting Verification') {\n  emoji = '⏳';\n  eventType = 'Payment verification pending';\n  emailSubject = `Payment Submitted — Awaiting Verification (${bookingRef})`;\n  headline = 'Payment Submitted for Verification';\n  introLine = `Hello ${esc(customerName)}, we have logged your payment submission for booking <strong>${esc(bookingRef)}</strong>. Our finance team is currently verifying the transaction and will update you once the verification is complete.`;\n} else if (status === 'Refunded') {\n  emoji = '↩️';\n  eventType = 'Payment refund';\n  emailSubject = `Payment Refund Processed — Booking ${bookingRef}`;\n  headline = 'Refund Confirmation';\n  introLine = `Hello ${esc(customerName)}, this is to confirm that a refund has been processed for your booking <strong>${esc(bookingRef)}</strong>.`;\n}\n\nconst emailHtml = `\n<div style=\"font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #1e293b; border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden;\">\n  <div style=\"background-color: #0f766e; color: #ffffff; padding: 20px 24px;\">\n    <h2 style=\"margin: 0; font-size: 20px;\">TravelMate — ${headline}</h2>\n  </div>\n  <div style=\"padding: 24px; line-height: 1.6;\">\n    <p>${introLine}</p>\n    <table style=\"width: 100%; border-collapse: collapse; margin: 20px 0; background: #f8fafc; border-radius: 6px;\">\n      <tr><td style=\"padding: 10px 14px; border-bottom: 1px solid #e2e8f0;\"><strong>Booking Reference</strong></td><td style=\"padding: 10px 14px; border-bottom: 1px solid #e2e8f0;\">${esc(bookingRef)}</td></tr>\n      <tr><td style=\"padding: 10px 14px; border-bottom: 1px solid #e2e8f0;\"><strong>Payment Record</strong></td><td style=\"padding: 10px 14px; border-bottom: 1px solid #e2e8f0;\">${esc(paymentRef)}</td></tr>\n      <tr><td style=\"padding: 10px 14px; border-bottom: 1px solid #e2e8f0;\"><strong>Transaction Reference</strong></td><td style=\"padding: 10px 14px; border-bottom: 1px solid #e2e8f0;\">${esc(txnRef)}</td></tr>\n      <tr><td style=\"padding: 10px 14px; border-bottom: 1px solid #e2e8f0;\"><strong>Payment Date</strong></td><td style=\"padding: 10px 14px; border-bottom: 1px solid #e2e8f0;\">${esc(paymentDate)}</td></tr>\n      <tr><td style=\"padding: 10px 14px; border-bottom: 1px solid #e2e8f0;\"><strong>Payment Status</strong></td><td style=\"padding: 10px 14px; border-bottom: 1px solid #e2e8f0;\"><strong>${esc(status)}</strong></td></tr>\n      <tr><td style=\"padding: 10px 14px; border-bottom: 1px solid #e2e8f0;\"><strong>Expected Booking Amount</strong></td><td style=\"padding: 10px 14px; border-bottom: 1px solid #e2e8f0;\">${fmtNaira(expected)}</td></tr>\n      <tr><td style=\"padding: 10px 14px; border-bottom: 1px solid #e2e8f0;\"><strong>Amount Recorded</strong></td><td style=\"padding: 10px 14px; border-bottom: 1px solid #e2e8f0;\">${fmtNaira(recorded)}</td></tr>\n      ${showBalance ? `<tr><td style=\"padding: 10px 14px;\"><strong>Outstanding Balance</strong></td><td style=\"padding: 10px 14px;\"><strong>${fmtNaira(balance)}</strong></td></tr>` : ''}\n    </table>\n    <p style=\"font-size: 13px; color: #64748b;\">If you have any questions regarding this transaction, please reply directly to this email with your booking reference.</p>\n    <p style=\"margin-top: 24px;\">Warm regards,<br><strong>TravelMate Accounts &amp; Reservations Team</strong></p>\n  </div>\n</div>`;\n\nconst actionNote = status === 'Awaiting Verification'\n  ? '\\n⚠️ Action Required: Please verify this payment in Component 7.'\n  : '';\n\nconst telegramText = [\n  `${emoji} <b>Payment Update: ${esc(status)}</b>`,\n  `Booking: <b>${esc(bookingRef)}</b> (${esc(paymentRef)})`,\n  `Customer: ${esc(customerName)}${customerEmail ? ' (' + esc(customerEmail) + ')' : ''}`,\n  `Txn Ref: ${esc(txnRef)} | Date: ${esc(paymentDate)}`,\n  `Expected: ${fmtNaira(expected)} | Recorded: <b>${fmtNaira(recorded)}</b>`,\n  ...(showBalance ? [`Outstanding Balance: <b>${fmtNaira(balance)}</b>${actionNote}`] : [])\n].join('\\n');\n\nconst summaryText = `${status} for ${bookingRef} (${paymentRef}): ${fmtNaira(recorded)} recorded, ${fmtNaira(balance)} outstanding (Expected: ${fmtNaira(expected)})`;\n\nreturn [{\n  json: {\n    bookingId: b.id || p.booking_id || null,\n    customerId: c.id || p.customer_id || b.customer_id || null,\n    customerName,\n    customerEmail,\n    bookingRef,\n    paymentRef,\n    status,\n    eventType,\n    emailSubject,\n    emailHtml,\n    telegramText,\n    summaryText\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        -112
+      ],
+      "id": "2cb92729-97a2-45d5-8f0c-9e92d2147536",
+      "name": "Build Payment Messages"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "394df0b0-102d-47d1-8953-6e0e5263b419",
+              "leftValue": "={{ String($json.customerEmail ?? '') }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1568,
+        -112
+      ],
+      "id": "a28d8bb3-29be-43ea-afaa-f60a0f8a53f7",
+      "name": "Has Customer Email?"
+    },
+    {
+      "parameters": {
+        "chatId": "7462813859",
+        "text": "={{ $('Build Payment Messages').first().json.telegramText }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2016,
+        -112
+      ],
+      "id": "dafc244a-0d06-45e4-b3f5-3d70315fccf9",
+      "name": "Alert Staff Payment",
+      "webhookId": "50975e21-6340-4ca9-bf18-9c40fd0440be",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "telegramApi": {
+          "id": "ofHGtC5ImTI63LAb",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const d = $('Build Payment Messages').first().json;\nconst rows = [];\n\nif (d.customerEmail) {\n  rows.push({\n    json: {\n      booking_id: d.bookingId,\n      customer_id: d.customerId,\n      channel: 'Email',\n      event_type: d.eventType,\n      recipient: d.customerEmail,\n      subject: d.emailSubject,\n      message_summary: d.summaryText,\n      delivery_status: 'Sent'\n    }\n  });\n}\n\nrows.push({\n  json: {\n    booking_id: d.bookingId,\n    customer_id: d.customerId,\n    channel: 'Telegram',\n    event_type: d.eventType,\n    recipient: 'Staff Telegram chat',\n    subject: `Payment ${d.status} (${d.bookingRef})`,\n    message_summary: d.summaryText,\n    delivery_status: 'Sent'\n  }\n});\n\nreturn rows;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2240,
+        -112
+      ],
+      "id": "731d585a-3f0b-4b9d-b22a-960656cfe8f0",
+      "name": "Prepare Log Rows"
+    },
+    {
+      "parameters": {
+        "tableId": "communication_log",
+        "dataToSend": "autoMapInputData"
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        2464,
+        -112
+      ],
+      "id": "4df996fc-7089-487e-9ef1-b36687d3a092",
+      "name": "Log Messages",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "supabaseApi": {
+          "id": "QsoW50Xk2Z2CqC1O",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.customerEmail }}",
+        "subject": "={{ $json.emailSubject }}",
+        "message": "={{ $json.emailHtml }}",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "TravelMate"
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1792,
+        -192
+      ],
+      "id": "58f96ae9-abc4-464f-ad39-696968d987b3",
+      "name": "Send Payment Email",
+      "webhookId": "13be385a-4b86-4088-8364-099fd91900fa",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "OQEnFfrjpNkDiW1J",
+          "name": "Gmail account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Receive Payment Webhook": {
+      "main": [
+        [
+          {
+            "node": "Inspect Payment Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Inspect Payment Event": {
+      "main": [
+        [
+          {
+            "node": "Should Process?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Should Process?": {
+      "main": [
+        [
+          {
+            "node": "Get Payment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Payment": {
+      "main": [
+        [
+          {
+            "node": "Get Booking",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Booking": {
+      "main": [
+        [
+          {
+            "node": "Get Customer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Customer": {
+      "main": [
+        [
+          {
+            "node": "Build Payment Messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Payment Messages": {
+      "main": [
+        [
+          {
+            "node": "Has Customer Email?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Customer Email?": {
+      "main": [
+        [
+          {
+            "node": "Send Payment Email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Alert Staff Payment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alert Staff Payment": {
+      "main": [
+        [
+          {
+            "node": "Prepare Log Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Log Rows": {
+      "main": [
+        [
+          {
+            "node": "Log Messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Payment Email": {
+      "main": [
+        [
+          {
+            "node": "Alert Staff Payment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "twv4zW6FOW3JBk81",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "versionId": "e9dd120b-20e5-4c53-b625-4931dc4063f9",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "afeddca4458fc7b92912d5be306a14764ff31092ee90f992a8b6e9e690340f1d"
+  },
+  "nodeGroups": [],
+  "id": "2s1fDAhPrnvFtYPl",
+  "tags": []
+}
