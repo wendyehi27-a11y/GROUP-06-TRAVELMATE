@@ -146,16 +146,21 @@ create table if not exists group_trips (
   created_at           timestamptz not null default now()
 );
 
+-- A participant can be linked to an existing customer (customer_id) or added
+-- by name only. The same customer cannot appear twice in one group.
 create table if not exists group_participants (
   id                    bigint generated always as identity primary key,
   group_trip_id         bigint not null references group_trips(id)
                         on update cascade on delete cascade,
+  customer_id           bigint references customers(id)
+                        on update cascade on delete set null,
   full_name             text not null,
   email                 text,
   phone                 text,
   registration_complete boolean not null default false,
   documents_complete    boolean not null default false,
-  created_at            timestamptz not null default now()
+  created_at            timestamptz not null default now(),
+  constraint group_participants_trip_customer_key unique (group_trip_id, customer_id)
 );
 
 
@@ -524,6 +529,7 @@ create index if not exists idx_bookings_customer      on bookings (customer_id);
 create index if not exists idx_bookings_departure     on bookings (departure_id);
 create index if not exists idx_bookings_status        on bookings (status);
 create index if not exists idx_departures_package     on package_departures (package_id);
+create index if not exists idx_group_participants_customer on group_participants (customer_id);
 create index if not exists idx_reservations_booking   on reservations (booking_id);
 create index if not exists idx_reservations_status    on reservations (status);
 create index if not exists idx_payment_entries_pay    on payment_entries (payment_id);

@@ -94,6 +94,7 @@ erDiagram
   PACKAGE_DEPARTURES ||--o{ BOOKINGS : "fills spaces on"
   PACKAGE_DEPARTURES ||--o{ GROUP_TRIPS : hosts
   GROUP_TRIPS ||--o{ GROUP_PARTICIPANTS : includes
+  CUSTOMERS |o--o{ GROUP_PARTICIPANTS : "joins as"
 
   ENQUIRIES ||--o{ ENQUIRY_NOTES : has
   ENQUIRIES ||--o{ QUOTATIONS : "leads to"
@@ -144,7 +145,7 @@ Previous bookings and communication history come from the linked `bookings` and 
 | Table | Purpose | Key fields |
 |---|---|---|
 | `group_trips` | A group booked on a departure | `group_ref` (GRP-), `package_id`, `departure_id`, `group_leader_id` → customers, `number_of_travellers`, `status` |
-| `group_participants` | People in the group | `full_name`, `email`, `phone`, `registration_complete`, `documents_complete` |
+| `group_participants` | People in the group | `group_trip_id`, `customer_id` (optional link to an existing customer; the same customer cannot be added to a group twice), `full_name`, `email`, `phone`, `registration_complete`, `documents_complete` |
 
 Remaining capacity comes from `package_departures.spaces_available`.
 

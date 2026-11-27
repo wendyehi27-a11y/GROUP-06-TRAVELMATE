@@ -432,14 +432,14 @@ begin
     from package_departures pd where pd.id = dep_zgroup
   returning id into g_zanzibar;
 
-  insert into group_participants (group_trip_id, full_name, email, phone,
+  insert into group_participants (group_trip_id, customer_id, full_name, email, phone,
                                   registration_complete, documents_complete) values
-    (g_zanzibar, 'Ibrahim Musa',    'ibrahim.musa@example.com',   '+234 800 000 0102', true,  true),
-    (g_zanzibar, 'Zainab Bello',    'zainab.bello@example.com',   '+234 800 000 0201', true,  true),
-    (g_zanzibar, 'Segun Ajayi',     'segun.ajayi@example.com',    '+234 800 000 0202', true,  false),
-    (g_zanzibar, 'Amaka Chukwu',    'amaka.chukwu@example.com',   '+234 800 000 0203', true,  true),
-    (g_zanzibar, 'Bashir Abubakar', 'bashir.abubakar@example.com', null,               false, false),
-    (g_zanzibar, 'Rita Etim',       'rita.etim@example.com',      '+234 800 000 0205', false, false);
+    (g_zanzibar, c_ibrahim, 'Ibrahim Musa',    'ibrahim.musa@example.com',   '+234 800 000 0102', true,  true),
+    (g_zanzibar, null, 'Zainab Bello',    'zainab.bello@example.com',   '+234 800 000 0201', true,  true),
+    (g_zanzibar, null, 'Segun Ajayi',     'segun.ajayi@example.com',    '+234 800 000 0202', true,  false),
+    (g_zanzibar, null, 'Amaka Chukwu',    'amaka.chukwu@example.com',   '+234 800 000 0203', true,  true),
+    (g_zanzibar, null, 'Bashir Abubakar', 'bashir.abubakar@example.com', null,               false, false),
+    (g_zanzibar, null, 'Rita Etim',       'rita.etim@example.com',      '+234 800 000 0205', false, false);
 
   -- -------------------------------------------------------------------
   -- 5. Bookings: every status from the brief
