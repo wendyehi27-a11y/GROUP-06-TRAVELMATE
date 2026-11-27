@@ -1,10 +1,10 @@
 # Component 03 – Central Database and Record Management
 
-**Owner:** Aminat Ajagbe
-**Tools:** Supabase (PostgreSQL), free plan
-**Live link:** Supabase project (connection details shared privately by the owner)
-**Status:** Complete – schema, business rules and sample data live
-**Based on:** starter draft by Suleman Joseph (Component 11)
+- **Owner:** Aminat Ajagbe
+- **Tools:** Supabase (PostgreSQL), free plan
+- **Live link:** Supabase project (connection details shared privately by the owner)
+- **Status:** Complete – schema, business rules and sample data live
+- **Based on:** starter draft by Suleman Joseph (Component 11)
 
 The central database is the single source of truth for TravelMate. The website, the Lovable admin apps, the n8n automations, the scraper and the dashboards all read from and write to this one Supabase project, so customer, booking, supplier and itinerary records stay linked and consistent.
 
@@ -357,12 +357,17 @@ None, by design. Statuses, money, capacity and duplicate detection are decided b
 
 ## 13. Screenshots
 
-<!-- Add 2–3 screenshots in a screenshots/ folder, for example:
-![Schema diagram](screenshots/schema-visualizer.png)      Supabase > Database > Schema Visualizer
-![Dashboard view](screenshots/dashboard-view.png)          SQL Editor result of the check query in section 2
-![Capacity rule](screenshots/capacity-rule.png)            the "Not enough spaces" error when overbooking
--->
-Screenshots to be added.
+**Core tables and their links** (Supabase Schema Visualizer: enquiries, quotations, bookings, packages, destinations)
+
+![Core tables in the Supabase Schema Visualizer](screenshots/schema-core-tables.png)
+
+**Dashboard figures** read from the `v_dashboard_…` views (includes teammates' test records at the time of capture)
+
+![Dashboard view results](screenshots/dashboard-view.png)
+
+**Capacity rule in action:** trying to book 50 travellers on a departure with 6 spaces left is refused, and nothing is saved
+
+![Capacity rule error](screenshots/capacity-rule.png)
 
 ---
 
