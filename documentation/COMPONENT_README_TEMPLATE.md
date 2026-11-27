@@ -1,9 +1,9 @@
 # Component XX – [Component name from the brief]
 
-**Owner:** [Full name]
-**Tools:** [e.g. Lovable, n8n, Supabase, Python]
-**Live link:** [URL, or "n/a"]
-**Status:** [Complete / In progress / Not started]
+- **Owner:** [Full name]
+- **Tools:** [e.g. Lovable, n8n, Supabase, Python]
+- **Live link:** [URL, or "n/a"]
+- **Status:** [Complete / In progress / Not started]
 
 ---
 
