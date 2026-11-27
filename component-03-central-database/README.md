@@ -321,7 +321,8 @@ Views are ready-made queries. Read them like tables.
 - **Logged-in staff** have full access to all tables, views and functions.
 - **Website visitors (public key, not logged in)** can only read destinations, Open packages and their Open / Full departures. They cannot see customers, bookings or payments.
 - **n8n and the scraper** use the secret key, which bypasses security rules. It is stored only in n8n credentials or environment variables, never in the website, a Lovable app or this repository.
-- **Public sign-up is switched off.** Staff logins are created by the database owner in Supabase (Authentication → Users). A demo staff login is available from the owner for testing and the presentation.
+- **Public sign-up is switched off.** Staff logins are created by the database owner in Supabase (Authentication → Users). Demo staff logins are available from the owner for testing and the presentation.
+- **Every login needs a matching `staff` record with the same email.** Apps use it to find the signed-in person's `staff_id` (for example, to record who wrote an enquiry note). When a new login is created, add a `staff` row with the same email.
 - **No real customer data.** All records are fictional and use `example.com` / `travelmate.example` emails.
 
 ---
@@ -330,7 +331,7 @@ Views are ready-made queries. Read them like tables.
 
 | Data | Count | Covers |
 |---|---|---|
-| Staff | 3 | Admin, Operations, Support |
+| Staff | 5 | Admin, Operations, Support, plus a staff record for each demo login (`staff.admin@` and `staff.demo@travelmate.example`) |
 | Destinations | 5 | Zanzibar, Cape Town, Marrakech, Maasai Mara, Dubai |
 | Packages / departures | 6 / 9 | Departures from January to April 2027, prices in NGN |
 | Suppliers | 8 | Every supplier category |

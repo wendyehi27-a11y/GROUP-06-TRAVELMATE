@@ -40,7 +40,11 @@ $$;
 insert into staff (full_name, email, role) values
   ('Amina Bello',  'amina.bello@travelmate.example',  'Admin'),
   ('Tunde Okafor', 'tunde.okafor@travelmate.example', 'Operations'),
-  ('Grace Eze',    'grace.eze@travelmate.example',    'Support')
+  ('Grace Eze',    'grace.eze@travelmate.example',    'Support'),
+  -- Staff records for the demo logins (Supabase Authentication > Users).
+  -- Apps find the signed-in user's staff record by matching the login email.
+  ('TravelMate Admin (demo login)', 'staff.admin@travelmate.example', 'Admin'),
+  ('TravelMate Agent (demo login)', 'staff.demo@travelmate.example',  'Agent')
 on conflict (email) do nothing;
 
 -- Destinations
