@@ -1,8 +1,9 @@
 # Component 03 – Central Database and Record Management
 
 **Owner:** Aminat Ajagbe
-**Platform:** Supabase (PostgreSQL), free plan
-**Status:** Live – schema, business rules and sample data loaded
+**Tools:** Supabase (PostgreSQL), free plan
+**Live link:** Supabase project (connection details shared privately by the owner)
+**Status:** Complete – schema, business rules and sample data live
 **Based on:** starter draft by Suleman Joseph (Component 11)
 
 The central database is the single source of truth for TravelMate. The website, the Lovable admin apps, the n8n automations, the scraper and the dashboards all read from and write to this one Supabase project, so customer, booking, supplier and itinerary records stay linked and consistent.
@@ -11,23 +12,49 @@ The central database is the single source of truth for TravelMate. The website, 
 
 ## Contents
 
-1. [Files and setup](#1-files-and-setup)
-2. [How the components connect](#2-how-the-components-connect)
-3. [Entity relationship diagram](#3-entity-relationship-diagram)
-4. [Tables (data dictionary)](#4-tables-data-dictionary)
-5. [Status and category values](#5-status-and-category-values)
-6. [Business rules handled by the database](#6-business-rules-handled-by-the-database)
-7. [Functions for apps and n8n](#7-functions-for-apps-and-n8n)
-8. [Views for follow-ups, reports and dashboards](#8-views-for-follow-ups-reports-and-dashboards)
-9. [Security and access](#9-security-and-access)
-10. [Sample data](#10-sample-data)
-11. [Notes for other components](#11-notes-for-other-components)
-12. [Limitations and how they are handled](#12-limitations-and-how-they-are-handled)
-13. [Changing the database](#13-changing-the-database)
+1. [Brief requirements covered](#1-brief-requirements-covered)
+2. [Files and setup](#2-files-and-setup)
+3. [How the components connect](#3-how-the-components-connect)
+4. [Entity relationship diagram](#4-entity-relationship-diagram)
+5. [Tables (data dictionary)](#5-tables-data-dictionary)
+6. [Status and category values](#6-status-and-category-values)
+7. [Business rules handled by the database](#7-business-rules-handled-by-the-database)
+8. [Functions for apps and n8n](#8-functions-for-apps-and-n8n)
+9. [Views for follow-ups, reports and dashboards](#9-views-for-follow-ups-reports-and-dashboards)
+10. [Security and access](#10-security-and-access)
+11. [Sample data](#11-sample-data)
+12. [AI used](#12-ai-used)
+13. [Screenshots](#13-screenshots)
+14. [Notes for other components](#14-notes-for-other-components)
+15. [Limitations and how they are handled](#15-limitations-and-how-they-are-handled)
+16. [Changing the database](#16-changing-the-database)
 
 ---
 
-## 1. Files and setup
+## 1. Brief requirements covered
+
+Brief section: **Component 3 – Central Database and Record Management.**
+
+| Brief requirement | How it is met | Done? |
+|---|---|---|
+| 3A – Customers: personal details, contact information, travel history | `customers` table (name, email, phone, travel preferences). Travel history from linked `bookings` and `communication_log`, summarised in `v_customer_history`. | ✅ |
+| 3B – Destinations: information, attractions, travel descriptions | `destinations` table | ✅ |
+| 3C – Packages: details, pricing, dates, available capacity | `packages` + `package_departures` (one row per date, capacity and spaces left calculated automatically) | ✅ |
+| 3D – Travel enquiries: customer, destination, preferences, budget, status | `enquiries` + `enquiry_notes`, with the 7 enquiry statuses from the brief | ✅ |
+| 3E – Quotations: reference, customer, selected services, cost breakdown, status | `quotations`, total calculated from the cost breakdown, 6 statuses from the brief | ✅ |
+| 3F – Bookings: reference, customer, package, dates, travellers, status | `bookings`, created from accepted quotations by `convert_quotation_to_booking()` | ✅ |
+| 3G – Suppliers: hotels, transport, tour guides, activity providers | `suppliers` with the 6 supplier categories from the brief | ✅ |
+| 3H – Reservations: supplier, booking reference, details, confirmation status | `reservations` with the 6 reservation statuses from the brief | ✅ |
+| 3I – Travel itineraries: customer, booking, dates, activities, accommodation, transport | `itineraries` + `itinerary_days` + `preparation_items` | ✅ |
+| 3J – Payment records: booking, expected amount, recorded amount, date, status | `payments` + `payment_entries`. Balance and status calculated by rules. No real money processed. | ✅ |
+| 3K – Customer support: enquiry reference, category, assigned staff, resolution status | `support_tickets` + `trip_issues` | ✅ |
+| Maintain the relationships between customers, bookings, suppliers, packages and itineraries | Foreign keys link every record (see the [diagram](#4-entity-relationship-diagram)). Rules keep capacity and payments consistent. | ✅ |
+
+The brief has no separate "Required result" line for Component 3. **How we show it:** every other component reads from and writes to this one database, and the same customer, booking and supplier records appear across the website, admin apps, automations and dashboards.
+
+---
+
+## 2. Files and setup
 
 | File | What it contains |
 |---|---|
@@ -54,7 +81,7 @@ Both files run as a single transaction: if anything fails, nothing is saved. `se
 
 ---
 
-## 2. How the components connect
+## 3. How the components connect
 
 ```mermaid
 flowchart LR
@@ -78,7 +105,7 @@ Connection details are shared privately by the database owner. They are never st
 
 ---
 
-## 3. Entity relationship diagram
+## 4. Entity relationship diagram
 
 ```mermaid
 erDiagram
@@ -119,7 +146,7 @@ erDiagram
 
 ---
 
-## 4. Tables (data dictionary)
+## 5. Tables (data dictionary)
 
 Every table has an `id` (internal number). Most also have a readable reference that is generated automatically, such as `CUS-00001` or `BKG-00001`.
 
@@ -209,7 +236,7 @@ No real money is processed. These are records only.
 
 ---
 
-## 5. Status and category values
+## 6. Status and category values
 
 The database rejects any value not listed here. Spelling and capital letters must match exactly.
 
@@ -237,7 +264,7 @@ The database rejects any value not listed here. Spelling and capital letters mus
 
 ---
 
-## 6. Business rules handled by the database
+## 7. Business rules handled by the database
 
 These run automatically, whichever app or workflow changes the data. Statuses and money are decided by these rules, never by AI.
 
@@ -254,7 +281,7 @@ These run automatically, whichever app or workflow changes the data. Statuses an
 
 ---
 
-## 7. Functions for apps and n8n
+## 8. Functions for apps and n8n
 
 | Function | Purpose | How to call |
 |---|---|---|
@@ -265,7 +292,7 @@ Both functions can be called by staff logins and n8n, not by website visitors.
 
 ---
 
-## 8. Views for follow-ups, reports and dashboards
+## 9. Views for follow-ups, reports and dashboards
 
 Views are ready-made queries. Read them like tables.
 
@@ -288,7 +315,7 @@ Views are ready-made queries. Read them like tables.
 
 ---
 
-## 9. Security and access
+## 10. Security and access
 
 - **Row Level Security is on for every table.**
 - **Logged-in staff** have full access to all tables, views and functions.
@@ -299,7 +326,7 @@ Views are ready-made queries. Read them like tables.
 
 ---
 
-## 10. Sample data
+## 11. Sample data
 
 | Data | Count | Covers |
 |---|---|---|
@@ -322,7 +349,24 @@ Follow-up dates in the sample data are relative to the day `seed.sql` is run, so
 
 ---
 
-## 11. Notes for other components
+## 12. AI used
+
+None, by design. Statuses, money, capacity and duplicate detection are decided by database rules, never by AI, so the records stay reliable. The database does provide `ai_summary` columns for components that use AI: destination summaries from scraping (`scraped_listings`, Component 4) and support request summaries (`support_tickets`, Component 10).
+
+---
+
+## 13. Screenshots
+
+<!-- Add 2–3 screenshots in a screenshots/ folder, for example:
+![Schema diagram](screenshots/schema-visualizer.png)      Supabase > Database > Schema Visualizer
+![Dashboard view](screenshots/dashboard-view.png)          SQL Editor result of the check query in section 2
+![Capacity rule](screenshots/capacity-rule.png)            the "Not enough spaces" error when overbooking
+-->
+Screenshots to be added.
+
+---
+
+## 14. Notes for other components
 
 **Website enquiry form (1 → 11).** The n8n workflow should match the customer by email (case-insensitive), or create one, then insert into `enquiries` with status `New`. `package_name` from the form can be matched to `packages.name` to fill `package_id`.
 
@@ -340,7 +384,7 @@ Follow-up dates in the sample data are relative to the day `seed.sql` is run, so
 
 ---
 
-## 12. Limitations and how they are handled
+## 15. Limitations and how they are handled
 
 | Limitation | How it is handled |
 |---|---|
@@ -355,7 +399,7 @@ Follow-up dates in the sample data are relative to the day `seed.sql` is run, so
 
 ---
 
-## 13. Changing the database
+## 16. Changing the database
 
 To keep one consistent database:
 
