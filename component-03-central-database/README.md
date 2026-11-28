@@ -220,7 +220,7 @@ No real money is processed. These are records only.
 
 | Table | Purpose | Key fields |
 |---|---|---|
-| `scraped_listings` | Publicly advertised travel information | `source_name`, `source_url`, `destination_name`, `country_location`, `package_name`, `description`, `advertised_price`, `duration_text`, `included_activities`, `accommodation_info`, `experience_category`, `ai_summary`, `date_collected`, `content_hash` and `is_duplicate` (automatic) |
+| `scraped_listings` | Publicly advertised travel information (analysed by the market research views in section 9) | `source_name`, `source_url`, `destination_name`, `country_location`, `package_name`, `description`, `advertised_price`, `duration_text`, `included_activities`, `accommodation_info`, `experience_category`, `ai_summary`, `date_collected`, `content_hash` and `is_duplicate` (automatic), `price_currency` (3-letter code, tidied automatically) |
 | `communication_log` | Every message sent | `customer_id`, `enquiry_id`, `quotation_id`, `booking_id`, `payment_id`, `reservation_id`, `support_ticket_id`, `channel`, `event_type`, `recipient`, `subject`, `message_summary`, `delivery_status`, `sent_at` |
 
 ### Data types used
@@ -277,6 +277,7 @@ These run automatically, whichever app or workflow changes the data. Statuses an
 | Payment record | Every new booking automatically gets a payment record with the booking total as the expected amount. |
 | Payment status | Recalculated whenever a payment or refund entry changes: any unverified entry → Awaiting Verification; fully refunded → Refunded; recorded ≥ expected → Fully Paid; recorded > 0 → Partially Paid; otherwise Not Paid. Outstanding balance = expected − recorded. |
 | Duplicate scraped listings | A fingerprint of URL + package + destination + price is stored. A repeat is flagged `is_duplicate` and linked to the first copy. |
+| Currency codes | `price_currency` on scraped listings is trimmed, upper-cased and common symbols are converted to ISO codes (₦ → NGN, US$ → USD, € → EUR, £ → GBP). |
 | Last updated | `updated_at` is refreshed on every change to the main tables. |
 
 ---
@@ -312,6 +313,29 @@ Views are ready-made queries. Read them like tables.
 | `v_dashboard_suppliers` | Active suppliers, reservations awaiting confirmation, confirmed arrangements | 12C |
 | `v_dashboard_operations` | Upcoming trips, incomplete itineraries, outstanding requirements | 12D |
 | `v_dashboard_customers` | Registered customers, repeat customers, completed trips | 12E |
+
+### Market research views (Component 4)
+
+Built on `scraped_listings`. Duplicates are left out of the analysis (they are only counted in the summary and timeline).
+
+| View | Shows |
+|---|---|
+| `v_research_summary` | One row: total, unique, duplicate and flagged listings, with counts per quality issue, sources, destinations, currencies, first and last collected |
+| `v_research_top_destinations` | Most advertised destinations: listings, sources, listings with a usable price, package types, first and last collected |
+| `v_research_price_ranges` | Lowest, highest, average and median advertised price per destination, package type and **currency**. `package_type = 'All types'` is the destination total for that currency. |
+| `v_research_experience_categories` | Listings per experience category (also used as the package type) |
+| `v_research_common_experiences` | Most common activities, split from `included_activities` on commas, semicolons and "and" |
+| `v_research_accommodation_trends` | Listings per accommodation type, detected from `accommodation_info` (Hotel, Resort, Riad, Lodge, Tented camp, Villa, Apartment, Guesthouse / B&B, Hostel, Other, Not stated) |
+| `v_research_collection_timeline` | Listings collected per day (Africa/Lagos time): total, unique, duplicates, sources, destinations |
+| `v_research_recent_activity` | Per source: last collection time, listings and duplicates in the last 7 days, all-time listings |
+| `v_research_flagged_listings` | Listings needing review, with the reasons |
+| `v_research_listings` | Cleaned base view the others use: tidied names, package type, accommodation type and quality flags per listing |
+
+**How currency is identified.** `advertised_price` holds the number only. The currency goes in `price_currency` as a 3-letter ISO code (NGN, USD, EUR, GBP, ZAR, KES …). On insert or update, the database trims and upper-cases it and converts common forms: `₦` / `naira` → NGN, `US$` → USD, `€` / `euro` → EUR, `£` → GBP, `R` / `rand` → ZAR, `KSh` → KES. A bare `$` is **not** guessed, because it could be US, Canadian or Australian dollars.
+
+**How prices are handled.** Price views only use listings with a price above 0 **and** a valid 3-letter currency code. Each currency is reported on its own row and amounts are never combined or converted.
+
+**What counts as flagged.** A unique listing with any of: missing destination, missing price (empty or 0), a price with no currency, or a currency that is not a 3-letter code.
 
 ---
 
@@ -384,7 +408,7 @@ None, by design. Statuses, money, capacity and duplicate detection are decided b
 - Event names already in use: `New enquiry`, `Quotation sent`, `Booking confirmation`, `Reservation requested`, `Supplier confirmed`, `Feedback request`.
 - Never state that a payment was received unless `payments.status` is `Fully Paid`.
 
-**Scraper (4).** Insert into `scraped_listings`. `content_hash` and `is_duplicate` are filled automatically, and `date_collected` defaults to the time of insert. Only scrape public pages that do not require a login.
+**Scraper (4).** Insert into `scraped_listings`. `content_hash`, `is_duplicate` and the currency tidy-up happen automatically, and `date_collected` defaults to the time of insert. Send the price as a plain number in `advertised_price` (no symbols or commas) and the currency as a 3-letter code in `price_currency`. Put the AI category in `experience_category`, since the research views use it as the package type. Only scrape public pages that do not require a login.
 
 **Dashboards (12).** Read the `v_dashboard_…` views for the dashboard cards and the other views for the management reports.
 

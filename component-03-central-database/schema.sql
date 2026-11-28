@@ -1165,6 +1165,252 @@ select c.id,
 
 
 -- ---------------------------------------------------------------------
+-- 16b. Market research views (Component 4), built on scraped_listings.
+--      Price views use only listings with a price above 0 and a valid
+--      3-letter currency code, and never combine currencies.
+--      Duplicates are excluded from analysis (counted in the summary only).
+-- ---------------------------------------------------------------------
+
+-- ---------------------------------------------------------------------
+-- A. Tidy currency codes on the way in
+--    ' usd ' -> USD, '₦' / 'naira' -> NGN, '€' -> EUR, '£' -> GBP,
+--    'US$' -> USD, empty -> null. Anything else is kept (upper-case)
+--    and shows up as "Invalid currency code" in the flagged views.
+--    A bare '$' is NOT guessed (it could be USD, CAD, AUD ...).
+-- ---------------------------------------------------------------------
+create or replace function scraped_listings_normalize_currency()
+returns trigger
+language plpgsql
+as $$
+declare
+  v text;
+begin
+  v := nullif(upper(btrim(new.price_currency)), '');
+  v := case
+         when v in ('₦', 'NAIRA', 'NAIRAS', 'NGN')          then 'NGN'
+         when v in ('US$', 'USD', 'US DOLLAR', 'US DOLLARS') then 'USD'
+         when v in ('€', 'EUR', 'EURO', 'EUROS')             then 'EUR'
+         when v in ('£', 'GBP', 'POUND', 'POUNDS')           then 'GBP'
+         when v in ('R', 'ZAR', 'RAND')                      then 'ZAR'
+         when v in ('KSH', 'KSHS', 'KES')                    then 'KES'
+         else v
+       end;
+  new.price_currency := v;
+  return new;
+end;
+$$;
+
+create or replace trigger trg_scraped_listings_currency
+  before insert or update of price_currency on scraped_listings
+  for each row execute function scraped_listings_normalize_currency();
+
+-- ---------------------------------------------------------------------
+-- B. Base view: one cleaned row per listing, with quality flags.
+--    The other research views read from this one.
+-- ---------------------------------------------------------------------
+create or replace view v_research_listings with (security_invoker = true) as
+select l.id,
+       l.source_name,
+       l.source_url,
+       coalesce(initcap(nullif(btrim(l.destination_name), '')), 'Unknown')   as destination,
+       lower(coalesce(nullif(btrim(l.destination_name), ''), 'Unknown'))     as destination_key,
+       nullif(btrim(l.country_location), '')                                  as country_location,
+       nullif(btrim(l.package_name), '')                                      as package_name,
+       coalesce(nullif(btrim(l.experience_category), ''), 'Uncategorised')    as package_type,
+       l.advertised_price,
+       l.price_currency,
+       (l.advertised_price is not null and l.advertised_price > 0)            as has_price,
+       (l.price_currency ~ '^[A-Z]{3}$')                                      as has_valid_currency,
+       (l.advertised_price is not null and l.advertised_price > 0
+        and coalesce(l.price_currency ~ '^[A-Z]{3}$', false))                 as price_usable,
+       l.duration_text,
+       l.included_activities,
+       l.accommodation_info,
+       case
+         when l.accommodation_info is null or btrim(l.accommodation_info) = '' then 'Not stated'
+         when l.accommodation_info ~* 'tent|camp'                              then 'Tented camp'
+         when l.accommodation_info ~* 'lodge'                                  then 'Lodge'
+         when l.accommodation_info ~* 'resort'                                 then 'Resort'
+         when l.accommodation_info ~* 'riad'                                   then 'Riad'
+         when l.accommodation_info ~* 'villa'                                  then 'Villa'
+         when l.accommodation_info ~* 'apartment|self[- ]catering'            then 'Apartment'
+         when l.accommodation_info ~* 'guest ?house|b ?& ?b|bed and breakfast' then 'Guesthouse / B&B'
+         when l.accommodation_info ~* 'hostel'                                 then 'Hostel'
+         when l.accommodation_info ~* 'hotel'                                  then 'Hotel'
+         else 'Other'
+       end                                                                     as accommodation_type,
+       l.ai_summary,
+       l.date_collected,
+       (l.date_collected at time zone 'Africa/Lagos')::date                   as collected_on,
+       l.is_duplicate,
+       l.duplicate_of,
+       -- Quality flags (a listing is "flagged" if any of these is true)
+       (l.destination_name is null or btrim(l.destination_name) = '')         as flag_missing_destination,
+       (l.advertised_price is null or l.advertised_price <= 0)                as flag_missing_price,
+       (l.advertised_price > 0 and l.price_currency is null)                  as flag_missing_currency,
+       (l.price_currency is not null and l.price_currency !~ '^[A-Z]{3}$')    as flag_invalid_currency
+  from scraped_listings l;
+
+
+-- ---------------------------------------------------------------------
+-- C. Most advertised destinations (unique listings only)
+-- ---------------------------------------------------------------------
+create or replace view v_research_top_destinations with (security_invoker = true) as
+select min(destination)                                   as destination,
+       string_agg(distinct country_location, ', ')        as country_location,
+       count(*)                                           as listings,
+       count(distinct source_name)                        as sources,
+       count(*) filter (where price_usable)               as listings_with_price,
+       string_agg(distinct package_type, ', ')            as package_types,
+       min(date_collected)                                as first_collected,
+       max(date_collected)                                as last_collected
+  from v_research_listings
+ where not is_duplicate
+ group by destination_key
+ order by listings desc, destination;
+
+
+-- ---------------------------------------------------------------------
+-- D. Advertised price ranges by destination and package type,
+--    one row per currency. package_type = 'All types' is the
+--    destination total for that currency.
+-- ---------------------------------------------------------------------
+create or replace view v_research_price_ranges with (security_invoker = true) as
+select min(destination)                                              as destination,
+       case when grouping(package_type) = 1 then 'All types'
+            else package_type end                                    as package_type,
+       price_currency                                                as currency,
+       count(*)                                                      as priced_listings,
+       min(advertised_price)                                         as min_price,
+       max(advertised_price)                                         as max_price,
+       round(avg(advertised_price), 2)                               as avg_price,
+       round(percentile_cont(0.5) within group (order by advertised_price)::numeric, 2) as median_price
+  from v_research_listings
+ where not is_duplicate
+   and price_usable
+ group by grouping sets ((destination_key, package_type, price_currency),
+                         (destination_key, price_currency))
+ order by min(destination), currency, grouping(package_type) desc, package_type;
+
+
+-- ---------------------------------------------------------------------
+-- E. Experience categories, and common experiences (activities)
+--    included_activities is split on commas, semicolons and " and ".
+-- ---------------------------------------------------------------------
+create or replace view v_research_experience_categories with (security_invoker = true) as
+select package_type                       as experience_category,
+       count(*)                           as listings,
+       count(distinct destination_key)    as destinations,
+       string_agg(distinct destination, ', ') as destination_list
+  from v_research_listings
+ where not is_duplicate
+ group by package_type
+ order by listings desc, experience_category;
+
+create or replace view v_research_common_experiences with (security_invoker = true) as
+select initcap(min(a.activity))           as experience,
+       count(distinct l.id)               as listings,
+       count(distinct l.destination_key)  as destinations,
+       string_agg(distinct l.destination, ', ') as destination_list
+  from v_research_listings l
+  cross join lateral (
+        select lower(btrim(x)) as activity
+          from regexp_split_to_table(coalesce(l.included_activities, ''), '\s*(,|;|\yand\y)\s*', 'i') as x
+       ) a
+ where not l.is_duplicate
+   and a.activity <> ''
+ group by a.activity
+ order by listings desc, experience;
+
+
+-- ---------------------------------------------------------------------
+-- F. Accommodation trends (types detected from accommodation_info text)
+-- ---------------------------------------------------------------------
+create or replace view v_research_accommodation_trends with (security_invoker = true) as
+select accommodation_type,
+       count(*)                                as listings,
+       count(distinct destination_key)         as destinations,
+       string_agg(distinct destination, ', ')  as destination_list
+  from v_research_listings
+ where not is_duplicate
+ group by accommodation_type
+ order by listings desc, accommodation_type;
+
+
+-- ---------------------------------------------------------------------
+-- G. Listings collected over time (per day, Africa/Lagos time)
+-- ---------------------------------------------------------------------
+create or replace view v_research_collection_timeline with (security_invoker = true) as
+select collected_on,
+       count(*)                                  as listings_collected,
+       count(*) filter (where not is_duplicate)  as unique_listings,
+       count(*) filter (where is_duplicate)      as duplicates,
+       count(distinct source_name)               as sources,
+       count(distinct destination_key)           as destinations
+  from v_research_listings
+ group by collected_on
+ order by collected_on;
+
+
+-- ---------------------------------------------------------------------
+-- H. Totals, duplicates and flagged listings (one row)
+--    flagged = unique listings with at least one quality issue
+-- ---------------------------------------------------------------------
+create or replace view v_research_summary with (security_invoker = true) as
+select count(*)                                                        as total_listings,
+       count(*) filter (where not is_duplicate)                        as unique_listings,
+       count(*) filter (where is_duplicate)                            as duplicate_listings,
+       count(*) filter (where not is_duplicate and (flag_missing_destination or flag_missing_price
+                                                    or flag_missing_currency or flag_invalid_currency))
+                                                                       as flagged_listings,
+       count(*) filter (where not is_duplicate and flag_missing_destination) as missing_destination,
+       count(*) filter (where not is_duplicate and flag_missing_price)       as missing_price,
+       count(*) filter (where not is_duplicate and flag_missing_currency)    as missing_currency,
+       count(*) filter (where not is_duplicate and flag_invalid_currency)    as invalid_currency,
+       count(distinct source_name)                                     as sources,
+       count(distinct destination_key) filter (where not is_duplicate) as destinations,
+       count(distinct price_currency) filter (where price_usable and not is_duplicate) as currencies,
+       min(date_collected)                                             as first_collected,
+       max(date_collected)                                             as last_collected
+  from v_research_listings;
+
+-- The flagged listings themselves, with the reasons, for review
+create or replace view v_research_flagged_listings with (security_invoker = true) as
+select id,
+       source_name,
+       source_url,
+       destination,
+       package_name,
+       advertised_price,
+       price_currency,
+       date_collected,
+       concat_ws(', ',
+         case when flag_missing_destination then 'Missing destination' end,
+         case when flag_missing_price       then 'Missing price' end,
+         case when flag_missing_currency    then 'Missing currency' end,
+         case when flag_invalid_currency    then 'Invalid currency code' end) as reasons
+  from v_research_listings
+ where not is_duplicate
+   and (flag_missing_destination or flag_missing_price or flag_missing_currency or flag_invalid_currency)
+ order by date_collected desc;
+
+
+-- ---------------------------------------------------------------------
+-- I. Recent collection activity per source (last 7 days)
+-- ---------------------------------------------------------------------
+create or replace view v_research_recent_activity with (security_invoker = true) as
+select coalesce(source_name, 'Unknown source')                               as source_name,
+       max(date_collected)                                                   as last_collected,
+       count(*) filter (where date_collected >= now() - interval '7 days')   as listings_last_7_days,
+       count(*) filter (where date_collected >= now() - interval '7 days'
+                          and is_duplicate)                                  as duplicates_last_7_days,
+       count(*)                                                              as listings_all_time
+  from v_research_listings
+ group by coalesce(source_name, 'Unknown source')
+ order by last_collected desc;
+
+
+-- ---------------------------------------------------------------------
 -- 17. Row Level Security
 --     * Staff (logged-in users) get full access to every table.
 --     * The public website (anon) may only READ the catalogue:
