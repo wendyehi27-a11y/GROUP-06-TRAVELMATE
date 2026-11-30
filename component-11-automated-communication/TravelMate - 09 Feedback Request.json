@@ -1,0 +1,422 @@
+{
+  "name": "TravelMate - 09 Feedback Request",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 10
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        -96
+      ],
+      "id": "e4141fbe-1419-404f-8462-ce486e87740f",
+      "name": "Daily 10AM Check"
+    },
+    {
+      "parameters": {
+        "url": "https://bozgjvmfpucogxllohef.supabase.co/rest/v1/v_trips_needing_feedback?select=*",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        224,
+        -96
+      ],
+      "id": "28cf9dcd-396b-414f-9df0-6e664c82bfa6",
+      "name": "Get Trips Needing Feedback",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "QsoW50Xk2Z2CqC1O",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "514cb860-90c1-49e1-b375-ba622df49c48",
+              "leftValue": "={{ String($json.id ?? '') }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        448,
+        -96
+      ],
+      "id": "8f1e4244-bc4d-448b-bd9d-402765eda3e5",
+      "name": "Any Trips?",
+      "alwaysOutputData": false
+    },
+    {
+      "parameters": {
+        "url": "=https://bozgjvmfpucogxllohef.supabase.co/rest/v1/bookings?id=eq.{{ $json.id }}&select=id,customer_id",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        672,
+        -96
+      ],
+      "id": "b670aa14-e1a1-4ab5-a950-d43c5ae97ec3",
+      "name": "Get Booking Customer",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "supabaseApi": {
+          "id": "QsoW50Xk2Z2CqC1O",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const esc = (s) => String(s == null ? '' : s)\n  .replace(/&/g, '&amp;')\n  .replace(/</g, '&lt;')\n  .replace(/>/g, '&gt;');\n\nconst fmtDate = (v) => {\n  if (!v) return 'recently';\n  try {\n    return new Date(String(v).slice(0, 10) + 'T00:00:00Z')\n      .toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });\n  } catch (e) { return String(v); }\n};\n\nconst TEST_INBOX = 'sulemanjosephjoe15@gmail.com';\n\n// Match each booking to its customer_id by booking id (not by position)\nconst customerByBooking = {};\nfor (const item of $('Get Booking Customer').all()) {\n  const r = item.json || {};\n  if (r.id) customerByBooking[String(r.id)] = r.customer_id ?? null;\n}\n\nconst trips = $('Get Trips Needing Feedback').all()\n  .map((i) => i.json)\n  .filter((t) => t && t.id);\n\nconst out = [];\n\nfor (const t of trips) {\n  const bookingRef = t.booking_ref || 'your booking';\n  const customerName = t.full_name || 'Valued Traveller';\n  const firstName = String(customerName).trim().split(' ')[0];\n  const endDate = fmtDate(t.travel_end_date);\n\n  // Sample @example.com addresses go to the test inbox\n  const rawEmail = String(t.email || '').trim();\n  const isDummyEmail = /@example\\.(com|org|net)$|\\.example$/i.test(rawEmail);\n  const customerEmail = (isDummyEmail && TEST_INBOX) ? TEST_INBOX : rawEmail;\n\n  const emailSubject = 'How was your trip? (' + bookingRef + ') | TravelMate';\n\n  const emailHtml = `<div style=\"font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:0 auto;color:#111827;line-height:1.5\">\n<h2 style=\"margin:0 0 4px\">TravelMate</h2>\n<p style=\"margin:0 0 16px;color:#6b7280\">We would love your feedback</p>\n<p>Hello ${esc(firstName)},</p>\n<p>Welcome back! Your trip on booking <strong>${esc(bookingRef)}</strong> ended on ${esc(endDate)}, and we hope you had a great time.</p>\n<p>Could you take one minute to tell us how it went? Just reply to this email with:</p>\n<ol>\n<li>A rating from <strong>1 (poor) to 5 (excellent)</strong></li>\n<li>What you enjoyed most</li>\n<li>Anything we could do better next time</li>\n</ol>\n<p>Your feedback helps us improve every trip we plan.</p>\n<p style=\"margin-top:24px\">Thank you for travelling with us,<br><strong>The TravelMate Team</strong></p>\n<p style=\"color:#6b7280;font-size:12px;margin-top:24px\">Booking reference: ${esc(bookingRef)}. This is an automated message.</p>\n</div>`;\n\n  const staffLine = '• <b>' + esc(bookingRef) + '</b>: ' + esc(customerName)\n    + ' (ended ' + esc(endDate) + ')'\n    + (customerEmail ? '' : ' ⚠️ no email on record');\n\n  out.push({ json: {\n    bookingId: t.id,\n    bookingRef,\n    customerId: customerByBooking[String(t.id)] ?? null,\n    customerName,\n    customerEmail,\n    rawEmail,\n    isDummyEmail,\n    emailSubject,\n    emailHtml,\n    staffLine\n  } });\n}\n\nreturn out;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        -96
+      ],
+      "id": "2362a17d-5eb6-4ad2-b852-a29920863319",
+      "name": "Build Feedback Messages"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "f09a4b8b-520a-445d-827f-bba683f2c732",
+              "leftValue": "={{ String($json.customerEmail ?? '') }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1120,
+        -96
+      ],
+      "id": "b6448080-70e8-487a-a341-e166d3d744d3",
+      "name": "Has Customer Email?"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.customerEmail }}",
+        "subject": "={{ $json.emailSubject }}",
+        "message": "={{ $json.emailHtml }}",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "TravelMate"
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1344,
+        -176
+      ],
+      "id": "03b3bd90-96c7-430c-a4e0-e8e45b2e9af8",
+      "name": "Send Feedback Email",
+      "webhookId": "662ac01d-da0b-457e-a7ea-db4c3598883a",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "OQEnFfrjpNkDiW1J",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        1568,
+        -96
+      ],
+      "id": "eaf5cec9-a8b3-4a4b-884f-ed47d086f7dc",
+      "name": "Combine Branches"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Read the trip details by name (the Merge output is Gmail replies, not trip data)\nconst trips = $('Build Feedback Messages').all().map((i) => i.json);\n\nconst emailed = trips.filter((t) => t.customerEmail).length;\nconst noEmail = trips.length - emailed;\n\nconst telegramText = [\n  `💬 <b>Feedback Requests Sent (${trips.length} Trip${trips.length === 1 ? '' : 's'})</b>`,\n  `Emailed: ${emailed}${noEmail ? ` | No email on record: ${noEmail}` : ''}`,\n  '',\n  ...trips.map((t) => t.staffLine)\n].join('\\n');\n\nreturn [{ json: {\n  count: trips.length,\n  telegramText,\n  digestSubject: `Feedback requests (${trips.length} trip${trips.length === 1 ? '' : 's'})`,\n  digestSummary: `Feedback requested for ${trips.map((t) => t.bookingRef).join(', ')}`\n} }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1792,
+        -96
+      ],
+      "id": "656eaedb-feea-4b03-84d2-7cc64adfb7a5",
+      "name": "Build Staff Digest"
+    },
+    {
+      "parameters": {
+        "chatId": "7462813859",
+        "text": "={{ $json.telegramText }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2016,
+        -96
+      ],
+      "id": "a8fc1bf7-bb9a-47dc-b974-4a8068845fcb",
+      "name": "Send Staff Digest",
+      "webhookId": "d0f90678-ba6e-4bf8-98d7-ce515efaaae8",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "telegramApi": {
+          "id": "ofHGtC5ImTI63LAb",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const trips = $('Build Feedback Messages').all().map((i) => i.json);\nconst digest = $('Build Staff Digest').first().json;\nconst rows = [];\n\n// One row per trip, event_type EXACTLY 'Feedback request' (the view depends on it)\nfor (const t of trips) {\n  rows.push({ json: {\n    booking_id: t.bookingId,\n    customer_id: t.customerId,\n    channel: 'Email',\n    event_type: 'Feedback request',\n    recipient: t.customerEmail || t.rawEmail || 'No email on record',\n    subject: t.emailSubject,\n    message_summary: t.customerEmail\n      ? 'Feedback request sent for ' + t.bookingRef\n      : 'Feedback request skipped for ' + t.bookingRef + ': no customer email on record',\n    delivery_status: t.customerEmail ? 'Sent' : 'Skipped'\n  } });\n}\n\n// One row for the staff digest\nrows.push({ json: {\n  booking_id: trips.length === 1 ? trips[0].bookingId : null,\n  customer_id: trips.length === 1 ? trips[0].customerId : null,\n  channel: 'Telegram',\n  event_type: 'Feedback request digest',\n  recipient: 'Staff Telegram chat',\n  subject: digest.digestSubject,\n  message_summary: digest.digestSummary,\n  delivery_status: 'Sent'\n} });\n\nreturn rows;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2240,
+        -96
+      ],
+      "id": "4707f44b-1746-43ee-811f-cf2563515f12",
+      "name": "Prepare Log Rows"
+    },
+    {
+      "parameters": {
+        "tableId": "communication_log",
+        "dataToSend": "autoMapInputData"
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        2464,
+        -96
+      ],
+      "id": "d92c439d-0a47-47b4-8381-8d54e2797601",
+      "name": "Log Messages",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "alwaysOutputData": false,
+      "credentials": {
+        "supabaseApi": {
+          "id": "QsoW50Xk2Z2CqC1O",
+          "name": "Supabase account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Daily 10AM Check": {
+      "main": [
+        [
+          {
+            "node": "Get Trips Needing Feedback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Trips Needing Feedback": {
+      "main": [
+        [
+          {
+            "node": "Any Trips?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any Trips?": {
+      "main": [
+        [
+          {
+            "node": "Get Booking Customer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Booking Customer": {
+      "main": [
+        [
+          {
+            "node": "Build Feedback Messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Feedback Messages": {
+      "main": [
+        [
+          {
+            "node": "Has Customer Email?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Customer Email?": {
+      "main": [
+        [
+          {
+            "node": "Send Feedback Email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Combine Branches",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Send Feedback Email": {
+      "main": [
+        [
+          {
+            "node": "Combine Branches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Combine Branches": {
+      "main": [
+        [
+          {
+            "node": "Build Staff Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Staff Digest": {
+      "main": [
+        [
+          {
+            "node": "Send Staff Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Staff Digest": {
+      "main": [
+        [
+          {
+            "node": "Prepare Log Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Log Rows": {
+      "main": [
+        [
+          {
+            "node": "Log Messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "timezone": "Africa/Lagos",
+    "saveDataSuccessExecution": "all",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false,
+    "errorWorkflow": "twv4zW6FOW3JBk81",
+    "saveDataErrorExecution": "all",
+    "saveExecutionProgress": true
+  },
+  "versionId": "c7847657-4a43-4d62-abba-76b69d2edf63",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "afeddca4458fc7b92912d5be306a14764ff31092ee90f992a8b6e9e690340f1d"
+  },
+  "nodeGroups": [],
+  "id": "crWsiPovVE5fnO45",
+  "tags": []
+}

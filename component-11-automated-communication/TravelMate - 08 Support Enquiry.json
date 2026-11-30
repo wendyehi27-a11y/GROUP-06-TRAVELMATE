@@ -1,0 +1,336 @@
+{
+  "name": "TravelMate - 08 Support Enquiry",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "travelmate-support-ticket",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "fc730e1a-3fde-460e-8b10-d25cf51cbfe9",
+      "name": "Receive Support Ticket",
+      "webhookId": "48042461-52e1-4b3e-8ab2-78d7a855d615"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "tableId": "support_tickets",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "keyValue": "={{ $json.body.record.id }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        224,
+        0
+      ],
+      "id": "4c6aa1ce-59a5-4128-b396-850c7426ae6b",
+      "name": "Get Ticket",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "supabaseApi": {
+          "id": "QsoW50Xk2Z2CqC1O",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "=https://bozgjvmfpucogxllohef.supabase.co/rest/v1/support_tickets?id=eq.{{ $('Get Ticket').first().json.id }}&select=customers!customer_id(full_name,customer_ref,email,phone),bookings!booking_id(booking_ref),staff!assigned_staff_id(full_name)",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        448,
+        0
+      ],
+      "id": "0fe18d85-a216-4934-a7a8-a8966f0e6429",
+      "name": "Get Ticket Details",
+      "retryOnFail": true,
+      "alwaysOutputData": true,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "supabaseApi": {
+          "id": "QsoW50Xk2Z2CqC1O",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "8ef95f03-7aaf-4f60-8c9e-23fadc3e6ec9",
+              "leftValue": "={{ String($json.id ?? '') }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        896,
+        0
+      ],
+      "id": "7231d8da-c261-4102-9ff2-1f0313a17fbc",
+      "name": "Already Sent?"
+    },
+    {
+      "parameters": {
+        "jsCode": "const esc = (s) => String(s == null ? '' : s)\n  .replace(/&/g, '&amp;')\n  .replace(/</g, '&lt;')\n  .replace(/>/g, '&gt;');\n\nconst t = $('Get Ticket').first().json;\nlet d = {};\ntry { d = $('Get Ticket Details').first().json || {}; } catch (e) {}\nconst c = d.customers || {};\nconst b = d.bookings || {};\nconst s = d.staff || {};\n\nconst ticketRef = t.ticket_ref || 'Pending Ref';\nconst priority = t.priority || 'Not set';\nconst marker = { Urgent: '🚨', High: '🔴', Medium: '🟠', Low: '🟢' }[priority] || '🎫';\n\n// Show the received time in Lagos time (the database stores UTC)\nlet received = 'Not recorded';\nif (t.date_received) {\n  try {\n    received = new Date(t.date_received).toLocaleString('en-GB', {\n      day: 'numeric', month: 'short', year: 'numeric',\n      hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Lagos'\n    });\n  } catch (e) { received = String(t.date_received); }\n}\n\n// Keep long descriptions readable in Telegram\nconst desc = String(t.description || 'No description');\nconst shortDesc = desc.length > 300 ? desc.slice(0, 300) + '…' : desc;\n\nconst staffAlert = [\n  `${marker} <b>New support enquiry</b> ${esc(ticketRef)}`,\n  `Priority: <b>${esc(priority)}</b> | Category: ${esc(t.category || 'Not set')}`,\n  `Customer: ${esc(c.full_name || 'Unknown')}${c.customer_ref ? ' (' + esc(c.customer_ref) + ')' : ''}`,\n  `Email: ${esc(c.email || 'None on record')} | Phone: ${esc(c.phone || 'None on record')}`,\n  `Booking: ${esc(b.booking_ref || 'None linked')}`,\n  `Assigned to: ${esc(s.full_name || 'Unassigned')}`,\n  `Received: ${esc(received)}`,\n  '',\n  `\"${esc(shortDesc)}\"`\n].join('\\n');\n\nreturn [{ json: {\n  eventType: 'Support enquiry',\n  ticketId: t.id,\n  ticketRef,\n  customerId: t.customer_id || null,\n  bookingId: t.booking_id || null,\n  priority,\n  subject: 'New support enquiry ' + ticketRef + ' (' + priority + ')',\n  staffAlert\n} }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        96
+      ],
+      "id": "5f449e83-76d9-4b95-8abe-9bf634a36003",
+      "name": "Build Staff Alert"
+    },
+    {
+      "parameters": {
+        "chatId": "7462813859",
+        "text": "={{ $('Build Staff Alert').first().json.staffAlert }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1344,
+        96
+      ],
+      "id": "ea919bad-c571-491d-be8c-00eab88ed281",
+      "name": "Alert Staff",
+      "webhookId": "c05bbf3a-305b-4b6d-9e3f-8af419c65899",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "telegramApi": {
+          "id": "ofHGtC5ImTI63LAb",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const a = $('Build Staff Alert').first().json;\n\nreturn [{ json: {\n  support_ticket_id: a.ticketId,\n  customer_id: a.customerId,\n  booking_id: a.bookingId,\n  channel: 'Telegram',\n  event_type: a.eventType,\n  recipient: 'Staff Telegram chat',\n  subject: a.subject,\n  message_summary: 'Staff alert sent for ' + a.ticketRef + ' (' + a.priority + ' priority)',\n  delivery_status: 'Sent'\n} }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1568,
+        96
+      ],
+      "id": "9fd505b7-760f-4247-b29f-0b71af57dbe7",
+      "name": "Prepare Log Row"
+    },
+    {
+      "parameters": {
+        "tableId": "communication_log",
+        "dataToSend": "autoMapInputData"
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1792,
+        96
+      ],
+      "id": "59287e7d-a459-4507-be63-c8ebff990aad",
+      "name": "Log Messages",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "supabaseApi": {
+          "id": "QsoW50Xk2Z2CqC1O",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "communication_log",
+        "limit": 1,
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "support_ticket_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Get Ticket').first().json.id }}"
+            },
+            {
+              "keyName": "event_type",
+              "condition": "eq",
+              "keyValue": "Support enquiry"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        672,
+        0
+      ],
+      "id": "1db41384-e475-4286-b834-6da85390b388",
+      "name": "Check Already Sent",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "QsoW50Xk2Z2CqC1O",
+          "name": "Supabase account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Receive Support Ticket": {
+      "main": [
+        [
+          {
+            "node": "Get Ticket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Ticket": {
+      "main": [
+        [
+          {
+            "node": "Get Ticket Details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Ticket Details": {
+      "main": [
+        [
+          {
+            "node": "Check Already Sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Already Sent?": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Build Staff Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Staff Alert": {
+      "main": [
+        [
+          {
+            "node": "Alert Staff",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alert Staff": {
+      "main": [
+        [
+          {
+            "node": "Prepare Log Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Log Row": {
+      "main": [
+        [
+          {
+            "node": "Log Messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Already Sent": {
+      "main": [
+        [
+          {
+            "node": "Already Sent?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "twv4zW6FOW3JBk81",
+    "timezone": "Africa/Lagos",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "versionId": "1dbf1787-2645-460d-8b03-ad7fb2b1dbe3",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "afeddca4458fc7b92912d5be306a14764ff31092ee90f992a8b6e9e690340f1d"
+  },
+  "nodeGroups": [],
+  "id": "9OEtpmcRtcKJnbx5",
+  "tags": []
+}
