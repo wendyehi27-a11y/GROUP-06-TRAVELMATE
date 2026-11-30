@@ -1,0 +1,316 @@
+{
+  "name": "update-payment",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "c7/update-payment",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "*"
+        }
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        -640,
+        0
+      ],
+      "id": "7efc2c85-cdfb-418a-805c-0f1b02780399",
+      "name": "Webhook",
+      "webhookId": "054c974d-5aac-4b06-8c94-0f75e702e642",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "2aj4dkTwkx3RHIoq",
+          "name": "C7 API key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://bozgjvmfpucogxllohef.supabase.co/rest/v1/payment_entries",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "id",
+              "value": "=eq.{{ $json.body.payment_entry_id }}"
+            },
+            {
+              "name": "select",
+              "value": "=id,entry_type,verified,amount,payment_date,payment_reference,method,payment_id,payments(expected_amount,bookings(status),payment_entries(id,entry_type,amount,payment_reference))"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        -416,
+        0
+      ],
+      "id": "fc362afc-21ed-4ed2-898d-98a112f0dd39",
+      "name": "Get payment",
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "KeZhNEN6O58msq9S",
+          "name": "Supabase – TravelMate"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const req = $('Webhook').first().json.body || {};\nconst fail = (error, message) => [{ json: { ok: false, error, message } }];\nconst naira = n => '₦' + Number(n).toLocaleString('en-NG');\nconst METHODS = ['Bank Transfer', 'Cash', 'Card'];\nconst today = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' });\n\nconst e = $input.first().json;\nif (!e.id || e.entry_type !== 'Payment') return fail('PAYMENT_NOT_FOUND', `No payment with id ${req.payment_entry_id}`);\nif (e.verified) return fail('PAYMENT_LOCKED', 'This payment is verified, so it can no longer be changed');\nconst p = Array.isArray(e.payments) ? e.payments[0] : e.payments;\nif (!p) return fail('PAYMENT_NOT_FOUND', `No payment record for payment ${req.payment_entry_id}`);\nconst booking = Array.isArray(p.bookings) ? p.bookings[0] : p.bookings;\nif (booking && booking.status === 'Cancelled') return fail('BOOKING_CANCELLED', 'This booking is cancelled, so payments can no longer be changed');\n\nconst next = {\n  amount: Number(req.amount ?? e.amount),\n  payment_date: req.payment_date ?? e.payment_date,\n  payment_reference: req.payment_reference ?? e.payment_reference,\n  method: req.method ?? e.method,\n};\nif (!(next.amount > 0)) return fail('INVALID_AMOUNT', 'Enter an amount above zero');\nif (!METHODS.includes(next.method)) return fail('INVALID_METHOD', 'Method must be Bank Transfer, Cash or Card');\nif (!next.payment_date || next.payment_date > today) return fail('FUTURE_DATE', 'Enter a payment date of today or earlier');\n\nconst others = (p.payment_entries || []).filter(r => r.id !== e.id);\nif (others.some(r => r.payment_reference === next.payment_reference))\n  return fail('DUPLICATE_REFERENCE', `Reference ${next.payment_reference} is already used on this booking`);\nconst total = type => others.filter(r => r.entry_type === type).reduce((t, r) => t + Number(r.amount), 0);\nconst room = Number(p.expected_amount) - (total('Payment') - total('Refund'));\nif (next.amount > room) return fail('OVERPAYMENT', `The most you can record is ${naira(Math.max(room, 0))}`);\n\nreturn [{ json: { ok: true, id: e.id, payment_id: e.payment_id, ...next } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -192,
+        0
+      ],
+      "id": "540bc2a5-6820-4366-942c-085723e28eb2",
+      "name": "Check"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "efe1d742-7111-4705-8105-b66a9d306e3f",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        32,
+        0
+      ],
+      "id": "0c5e7987-a515-44cd-9722-ef8010f470e2",
+      "name": "OK?"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "tableId": "payment_entries",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.id }}"
+            }
+          ]
+        },
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "amount",
+              "fieldValue": "={{ $json.amount }}"
+            },
+            {
+              "fieldId": "payment_date",
+              "fieldValue": "={{ $json.payment_date }}"
+            },
+            {
+              "fieldId": "payment_reference",
+              "fieldValue": "={{ $json.payment_reference }}"
+            },
+            {
+              "fieldId": "method",
+              "fieldValue": "={{ $json.method }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        256,
+        -96
+      ],
+      "id": "96e8ece3-f931-4855-b822-9e7edbfcde74",
+      "name": "Save changes",
+      "credentials": {
+        "supabaseApi": {
+          "id": "KeZhNEN6O58msq9S",
+          "name": "Supabase – TravelMate"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "tableId": "payments",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "keyValue": "={{ $('Check').item.json.payment_id }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        480,
+        -96
+      ],
+      "id": "e7ab2f17-c5b4-44de-af32-ae882a22bbf9",
+      "name": "Get totals",
+      "credentials": {
+        "supabaseApi": {
+          "id": "KeZhNEN6O58msq9S",
+          "name": "Supabase – TravelMate"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true, data: { payment_entry_id: $('Check').item.json.id, payment_ref: $json.payment_ref, status: $json.status, amount_recorded: $json.amount_recorded, outstanding_balance: $json.outstanding_balance } }) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        704,
+        -96
+      ],
+      "id": "00796483-b655-4998-be3c-37e6ed8476b6",
+      "name": "Reply"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        256,
+        96
+      ],
+      "id": "f19b4759-4365-4688-aed7-dc936352cc6d",
+      "name": "Reply error"
+    }
+  ],
+  "pinData": {
+    "Webhook": []
+  },
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Get payment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get payment": {
+      "main": [
+        [
+          {
+            "node": "Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check": {
+      "main": [
+        [
+          {
+            "node": "OK?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OK?": {
+      "main": [
+        [
+          {
+            "node": "Save changes",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save changes": {
+      "main": [
+        [
+          {
+            "node": "Get totals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get totals": {
+      "main": [
+        [
+          {
+            "node": "Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "timezone": "Africa/Lagos",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "versionId": "370bd24d-00ec-41b5-bfea-cce6fb5cf536",
+  "meta": {
+    "instanceId": "b3cd2c9967889794ff98c5e7dae9777a0b01657a98d0ef0d1de42184fa75cd26"
+  },
+  "nodeGroups": [],
+  "id": "2T2eNWs2IT4MRLSg",
+  "tags": []
+}

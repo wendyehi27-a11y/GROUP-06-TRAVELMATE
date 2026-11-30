@@ -1,0 +1,133 @@
+{
+  "name": "bookings-not-ready",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "c7/bookings-not-ready",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "*"
+        }
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        -336,
+        0
+      ],
+      "id": "10784c87-ba97-427f-abe1-77ac7c04db7f",
+      "name": "Webhook",
+      "webhookId": "8c2ea718-1747-4919-be91-ba39311a6e21",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "2aj4dkTwkx3RHIoq",
+          "name": "C7 API key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://bozgjvmfpucogxllohef.supabase.co/rest/v1/v_bookings_not_ready",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        -112,
+        0
+      ],
+      "id": "8a4c189a-6ede-4fbf-b38c-3dc226722e01",
+      "name": "Get not-ready",
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "KeZhNEN6O58msq9S",
+          "name": "Supabase – TravelMate"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { ok: true, data: $input.all().map(i => i.json).filter(r => Object.keys(r).length) } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        112,
+        0
+      ],
+      "id": "5de31349-45a0-4d88-a073-d586b87aeb6d",
+      "name": "Shape reply"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        336,
+        0
+      ],
+      "id": "aa553847-d8a9-411f-9198-b581624c6594",
+      "name": "Reply"
+    }
+  ],
+  "pinData": {
+    "Webhook": []
+  },
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Get not-ready",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get not-ready": {
+      "main": [
+        [
+          {
+            "node": "Shape reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Shape reply": {
+      "main": [
+        [
+          {
+            "node": "Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "timezone": "Africa/Lagos",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "versionId": "86a6ee9e-a985-45d2-8993-8939ef30c38b",
+  "meta": {
+    "instanceId": "b3cd2c9967889794ff98c5e7dae9777a0b01657a98d0ef0d1de42184fa75cd26"
+  },
+  "nodeGroups": [],
+  "id": "Cnx2QgJ2xix03fAU",
+  "tags": []
+}

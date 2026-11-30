@@ -1,0 +1,325 @@
+{
+  "name": "payments",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "c7/payments",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "*"
+        }
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        -480,
+        0
+      ],
+      "id": "5787289b-9d5e-44f9-ad8f-f6fb95baf0bc",
+      "name": "Webhook",
+      "webhookId": "0596e9ed-adcf-48e7-bbaf-1a27a7497fee",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "2aj4dkTwkx3RHIoq",
+          "name": "C7 API key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "f8413d21-7a83-466e-a50a-500ce74ac5e7",
+                    "leftValue": "={{ $json.query.unverified ?? '' }}",
+                    "rightValue": "true",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "To verify"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "5e7a5b60-cfdf-46f5-a44c-453713bc97ed",
+                    "leftValue": "={{ $json.query.booking_ref ?? '' }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "string",
+                      "operation": "notEmpty",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "One booking"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "All"
+        }
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        -256,
+        0
+      ],
+      "id": "0ef97818-55c6-4105-8295-54d16f0f2387",
+      "name": "Which list?"
+    },
+    {
+      "parameters": {
+        "url": "https://bozgjvmfpucogxllohef.supabase.co/rest/v1/payment_entries",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "verified",
+              "value": "eq.false"
+            },
+            {
+              "name": "entry_type",
+              "value": "eq.Payment"
+            },
+            {
+              "name": "select",
+              "value": "id,amount,payment_date,payment_reference,method,payments(payment_ref,bookings(booking_ref,customers(full_name)))"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        0,
+        -192
+      ],
+      "id": "bfe55646-45d1-450a-8d96-c9842ed9b0b2",
+      "name": "Get to-verify",
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "KeZhNEN6O58msq9S",
+          "name": "Supabase – TravelMate"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://bozgjvmfpucogxllohef.supabase.co/rest/v1/bookings",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "booking_ref",
+              "value": "=eq.{{ $json.query.booking_ref }}"
+            },
+            {
+              "name": "select",
+              "value": "booking_ref,customers(full_name),payments(payment_ref,expected_amount,amount_recorded,outstanding_balance,status,payment_entries(id,entry_type,amount,payment_date,payment_reference,method,verified))"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        0,
+        0
+      ],
+      "id": "cf0b2fd2-e8e4-41f2-a30c-1b86fa68b9bf",
+      "name": "Get booking",
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "KeZhNEN6O58msq9S",
+          "name": "Supabase – TravelMate"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "=https://bozgjvmfpucogxllohef.supabase.co/rest/v1/v_booking_payment_summary{{ $json.query.status ? '?status=eq.' + encodeURIComponent($json.query.status) : '' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        0,
+        192
+      ],
+      "id": "2f19764e-3433-4328-9e7a-a09600a1757d",
+      "name": "Get all",
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "KeZhNEN6O58msq9S",
+          "name": "Supabase – TravelMate"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const q = $('Webhook').first().json.query || {};\nconst rows = $input.all().map(i => i.json).filter(r => Object.keys(r).length);\nconst one = x => Array.isArray(x) ? x[0] : x;\n\nif (q.unverified === 'true') {\n  return [{ json: { ok: true, data: rows.map(r => {\n    const p = one(r.payments) || {};\n    const b = one(p.bookings) || {};\n    return {\n      payment_entry_id: r.id, amount: r.amount, payment_date: r.payment_date,\n      payment_reference: r.payment_reference, method: r.method,\n      payment_ref: p.payment_ref, booking_ref: b.booking_ref,\n      customer_name: one(b.customers)?.full_name,\n    };\n  }) } }];\n}\n\nif (q.booking_ref) {\n  const b = rows[0];\n  if (!b) return [{ json: { ok: false, error: 'BOOKING_NOT_FOUND', message: `No booking with reference ${q.booking_ref}` } }];\n  const p = one(b.payments) || {};\n  return [{ json: { ok: true, data: {\n    booking_ref: b.booking_ref, customer_name: one(b.customers)?.full_name,\n    payment_ref: p.payment_ref, expected_amount: p.expected_amount, amount_recorded: p.amount_recorded,\n    outstanding_balance: p.outstanding_balance, status: p.status,\n    payments: (p.payment_entries || []).map(e => ({\n      payment_entry_id: e.id, type: e.entry_type, amount: e.amount, payment_date: e.payment_date,\n      payment_reference: e.payment_reference, method: e.method, verified: e.verified })),\n  } } }];\n}\n\nreturn [{ json: { ok: true, data: rows } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        256,
+        0
+      ],
+      "id": "f95ec644-f1ad-49f5-8404-e25583c30e3c",
+      "name": "Shape reply"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        480,
+        0
+      ],
+      "id": "3627dda7-cdf3-44cc-b95c-c0c75bc4a523",
+      "name": "Reply"
+    }
+  ],
+  "pinData": {
+    "Webhook": []
+  },
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Which list?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Which list?": {
+      "main": [
+        [
+          {
+            "node": "Get to-verify",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get booking",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get all",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get to-verify": {
+      "main": [
+        [
+          {
+            "node": "Shape reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get booking": {
+      "main": [
+        [
+          {
+            "node": "Shape reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get all": {
+      "main": [
+        [
+          {
+            "node": "Shape reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Shape reply": {
+      "main": [
+        [
+          {
+            "node": "Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "timezone": "Africa/Lagos",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "versionId": "ee9893c8-03c5-434b-8180-26235dc753bf",
+  "meta": {
+    "instanceId": "b3cd2c9967889794ff98c5e7dae9777a0b01657a98d0ef0d1de42184fa75cd26"
+  },
+  "nodeGroups": [],
+  "id": "2bZrYTx7s1BHZG6g",
+  "tags": []
+}
