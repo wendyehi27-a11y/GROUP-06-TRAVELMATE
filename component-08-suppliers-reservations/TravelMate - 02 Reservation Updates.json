@@ -1,0 +1,797 @@
+{
+  "name": "TravelMate - 02 Reservation Updates",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "travelmate-reservation",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        -800
+      ],
+      "id": "ab29589f-be57-4fc3-9f3a-16ee21779617",
+      "name": "Receive Reservation",
+      "webhookId": "4e43247f-4528-4070-a649-92c76f92db1e"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "tableId": "reservations",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "keyValue": "={{ $json.body.record.id }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        224,
+        -800
+      ],
+      "id": "1affe925-257e-4d75-9dc3-b00a89b496cd",
+      "name": "Get Reservation",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "supabaseApi": {
+          "id": "QsoW50Xk2Z2CqC1O",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "tableId": "suppliers",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "keyValue": "={{ $('Get Reservation').item.json.supplier_id }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        672,
+        -800
+      ],
+      "id": "c04337e4-ef6c-47c0-9a71-b8643b8ec99d",
+      "name": "Get Supplier",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "supabaseApi": {
+          "id": "QsoW50Xk2Z2CqC1O",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "tableId": "bookings",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "keyValue": "={{ $('Get Reservation').item.json.booking_id }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        448,
+        -800
+      ],
+      "id": "f3b16d50-1563-44cc-9d4b-10e9a6760462",
+      "name": "Get Booking",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "supabaseApi": {
+          "id": "QsoW50Xk2Z2CqC1O",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Get Reservation').item.json.status }}",
+                    "rightValue": "Requested",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "50299f23-c954-48fb-b63f-515fa81f135f"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "7213e8ce-aa3d-410d-ac41-029302f31c8a",
+                    "leftValue": "={{ $('Get Reservation').item.json.status }}",
+                    "rightValue": "Confirmed",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        896,
+        -800
+      ],
+      "id": "0527d27d-b12e-4691-930c-9264ee5f039b",
+      "name": "Which Update?"
+    },
+    {
+      "parameters": {
+        "jsCode": "const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n\nconst res = $('Get Reservation').first().json;\nconst bkg = $('Get Booking').first().json;\nconst sup = $('Get Supplier').first().json;\nlet staff = {};\ntry { staff = $('Get Responsible Staff').first().json || {}; } catch (e) {}\n\nconst PORTAL_URL = 'https://pixel-perfect-echo-8433.lovable.app/awaiting-confirmation';\nconst TEST_INBOX = 'sulemanjosephjoe15@gmail.com';\n\n// Responsible staff member (sample @travelmate.example addresses go to the test inbox)\nconst staffName = staff.full_name || 'Unassigned';\nconst rawStaffEmail = String(staff.email || '').trim();\nconst isDummyEmail = /@example\\.(com|org|net)$|\\.example$/i.test(rawStaffEmail);\nconst staffEmail = (isDummyEmail && TEST_INBOX) ? TEST_INBOX : rawStaffEmail;\n\nconst service = res.service_required || 'Not specified';\nconst resDate = res.reservation_date || 'Not specified';\nconst supplierContact = [sup.contact_person, sup.email, sup.phone].filter(Boolean).join(' | ') || 'No contact details on record';\n\n// Telegram alert for the shared staff chat (now names the responsible person)\nconst staffAlert = [\n  '🆕 <b>Reservation requested</b> ' + esc(res.reservation_ref),\n  'Booking: ' + esc(bkg.booking_ref),\n  'Supplier: ' + esc(sup.name) + ' (' + esc(sup.supplier_ref) + ')',\n  'Service: ' + esc(service),\n  'Date: ' + esc(resDate),\n  'Responsible: <b>' + esc(staffName) + '</b>' + (staff.role ? ' (' + esc(staff.role) + ')' : ''),\n  'Status: ' + esc(res.status)\n].join('\\n');\n\n// Email to the responsible staff member\nconst row = (label, value) =>\n  `<tr><td style=\"padding:6px 0;color:#6b7280;vertical-align:top\">${esc(label)}</td><td style=\"padding:6px 0;text-align:right\">${esc(value)}</td></tr>`;\n\nconst emailSubject = 'Action: reservation ' + res.reservation_ref + ' requested for ' + bkg.booking_ref + ' | TravelMate';\n\nconst emailHtml = `<div style=\"font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:0 auto;color:#111827;line-height:1.5\">\n<h2 style=\"margin:0 0 4px\">TravelMate</h2>\n<p style=\"margin:0 0 16px;color:#6b7280\">Reservation assigned to you</p>\n<p>Hello ${esc(String(staffName).split(' ')[0])},</p>\n<p>A supplier reservation has been requested and you are the responsible staff member.</p>\n<table style=\"width:100%;border-collapse:collapse\">\n${row('Reservation', res.reservation_ref)}\n${row('Booking', bkg.booking_ref)}\n${row('Supplier', sup.name + ' (' + sup.supplier_ref + ')')}\n${row('Supplier contact', supplierContact)}\n${row('Service required', service)}\n${row('Reservation date', resDate)}\n</table>\n<p style=\"margin-top:16px\">Please follow up with the supplier and record the confirmation reference in the staff portal when it is confirmed:</p>\n<p><a href=\"${PORTAL_URL}\">Open Awaiting Confirmation</a></p>\n<p style=\"color:#6b7280;font-size:12px;margin-top:24px\">Automated staff notification from TravelMate.</p>\n</div>`;\n\nreturn [{ json: {\n  eventType: 'Reservation requested',\n  reservationId: res.id,\n  reservationRef: res.reservation_ref,\n  bookingId: bkg.id,\n  customerId: bkg.customer_id,\n  staffAlert,\n  staffName,\n  staffEmail,\n  rawStaffEmail,\n  emailSubject,\n  emailHtml\n} }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1792,
+        -896
+      ],
+      "id": "2c7cf731-c6b8-42b4-ae44-d4d9e3c239bd",
+      "name": "Build Requested Alert"
+    },
+    {
+      "parameters": {
+        "chatId": "7462813859",
+        "text": "={{ $('Build Requested Alert').first().json.staffAlert }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2464,
+        -896
+      ],
+      "id": "78930de1-c4fa-49da-884f-a9c87cd3e368",
+      "name": "Alert Staff",
+      "webhookId": "b8ada89f-71db-4d71-9f1e-e03d7764cdd1",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "telegramApi": {
+          "id": "ofHGtC5ImTI63LAb",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "tableId": "communication_log",
+        "dataToSend": "autoMapInputData"
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        2912,
+        -896
+      ],
+      "id": "5d166d0a-0137-4213-b5c5-44400614cfc1",
+      "name": "Log Requested",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "supabaseApi": {
+          "id": "QsoW50Xk2Z2CqC1O",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n\nconst res = $('Get Reservation').first().json;\nconst bkg = $('Get Booking').first().json;\nconst sup = $('Get Supplier').first().json;\n\nconst staffAlert = [\n  '✅ <b>Supplier confirmed</b> ' + esc(res.reservation_ref),\n  'Booking: ' + esc(bkg.booking_ref),\n  'Supplier: ' + esc(sup.name) + ' (' + esc(sup.supplier_ref) + ')',\n  'Confirmation ref: ' + esc(res.confirmation_reference || 'Not given'),\n  'Service: ' + esc(res.service_required || 'Not specified'),\n  'Status: ' + esc(res.status)\n].join('\\n');\n\nreturn [{ json: {\n  eventType: 'Supplier confirmed',\n  reservationId: res.id,\n  reservationRef: res.reservation_ref,\n  bookingId: bkg.id,\n  customerId: bkg.customer_id,\n  staffAlert\n} }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1568,
+        -624
+      ],
+      "id": "4fd1b707-155b-4bcb-9d87-5646f9065e6d",
+      "name": "Build Confirmed Update",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "chatId": "7462813859",
+        "text": "={{ $('Build Confirmed Update').first().json.staffAlert }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1792,
+        -624
+      ],
+      "id": "ccbb9399-646f-4924-a08f-3618e82673ec",
+      "name": "Alert Confirmed",
+      "webhookId": "37b306eb-a3e8-4fca-9d84-fbf69dd848eb",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "telegramApi": {
+          "id": "ofHGtC5ImTI63LAb",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const b = $('Build Confirmed Update').first().json;\nconst r = $('Get Reservation').first().json;\n\nreturn [{ json: {\n  customer_id: b.customerId,\n  booking_id: b.bookingId,\n  reservation_id: r.id,\n  channel: 'Telegram',\n  event_type: 'Supplier confirmed',\n  recipient: 'Staff Telegram chat',\n  subject: 'Supplier confirmed ' + b.reservationRef,\n  message_summary: 'Internal update sent for ' + b.reservationRef,\n  delivery_status: 'Sent'\n} }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2016,
+        -624
+      ],
+      "id": "227cc0f6-1396-4bf6-b8fa-b3ccf4a7b12d",
+      "name": "Prepare Confirmed Log"
+    },
+    {
+      "parameters": {
+        "tableId": "communication_log",
+        "dataToSend": "autoMapInputData"
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        2240,
+        -624
+      ],
+      "id": "6e1d146a-2dff-43af-ac8d-a0a18533bdfa",
+      "name": "Log Confirmed",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "supabaseApi": {
+          "id": "QsoW50Xk2Z2CqC1O",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "communication_log",
+        "limit": 1,
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "booking_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Get Booking').item.json.id }}"
+            },
+            {
+              "keyName": "event_type",
+              "condition": "eq",
+              "keyValue": "Reservation requested"
+            },
+            {
+              "keyName": "subject",
+              "condition": "eq",
+              "keyValue": "=Reservation requested {{ $('Get Reservation').item.json.reservation_ref }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1120,
+        -896
+      ],
+      "id": "6237b9d0-780b-4027-85e1-b02bbb75c59d",
+      "name": "Check Requested Sent",
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "supabaseApi": {
+          "id": "QsoW50Xk2Z2CqC1O",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "29e0b07f-9701-4c34-926f-cc8517de3dc3",
+              "leftValue": "={{ String($json.id ?? '') }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1344,
+        -896
+      ],
+      "id": "e9030030-2d16-4c60-934c-6b46ce083443",
+      "name": "Requested Already?",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "communication_log",
+        "limit": 1,
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "event_type",
+              "condition": "eq",
+              "keyValue": "Supplier confirmed"
+            },
+            {
+              "keyName": "subject",
+              "condition": "eq",
+              "keyValue": "=Supplier confirmed {{ $('Get Reservation').item.json.reservation_ref }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1120,
+        -624
+      ],
+      "id": "562b3d83-94da-4105-a8ea-461d91abcadc",
+      "name": "Check Confirmed Sent",
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "supabaseApi": {
+          "id": "QsoW50Xk2Z2CqC1O",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "f46684fd-44ee-42f0-9567-69f40d54aee3",
+              "leftValue": "={{ String($json.id ?? '') }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1344,
+        -624
+      ],
+      "id": "6ee8d0a3-0df1-4dd0-84c2-889df96439f7",
+      "name": "Confirmed Already?",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const b = $('Build Requested Alert').first().json;\nconst r = $('Get Reservation').first().json;\nconst rows = [];\n\n// Email to the responsible staff member (only if one was sent)\nif (b.staffEmail) {\n  rows.push({ json: {\n    customer_id: b.customerId,\n    booking_id: b.bookingId,\n    reservation_id: r.id,\n    channel: 'Email',\n    event_type: 'Reservation requested',\n    recipient: b.staffEmail,\n    subject: b.emailSubject,\n    message_summary: 'Responsible staff (' + b.staffName + ') notified for ' + b.reservationRef,\n    delivery_status: 'Sent'\n  } });\n}\n\n// Shared staff chat alert. Keep this subject EXACTLY as before:\n// Check Requested Sent looks for \"Reservation requested RSV-…\"\nrows.push({ json: {\n  customer_id: b.customerId,\n  booking_id: b.bookingId,\n  reservation_id: r.id,\n  channel: 'Telegram',\n  event_type: 'Reservation requested',\n  recipient: 'Staff Telegram chat',\n  subject: 'Reservation requested ' + b.reservationRef,\n  message_summary: 'Staff alert sent for ' + b.reservationRef + ' (responsible: ' + b.staffName + ')',\n  delivery_status: 'Sent'\n} });\n\nreturn rows;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2688,
+        -896
+      ],
+      "id": "5bdc7b28-ff3f-4ad7-95f1-148c5ef9a146",
+      "name": "Prepare Requested Log"
+    },
+    {
+      "parameters": {
+        "url": "=https://bozgjvmfpucogxllohef.supabase.co/rest/v1/staff?id=eq.{{ $('Get Reservation').first().json.responsible_staff_id || 0 }}&select=id,full_name,email,role",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1568,
+        -896
+      ],
+      "id": "7cb2ee75-c46e-4849-aa03-476abcc79315",
+      "name": "Get Responsible Staff",
+      "credentials": {
+        "supabaseApi": {
+          "id": "QsoW50Xk2Z2CqC1O",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "ef19c8f2-74ae-4aa9-bc68-0d54b16e69f0",
+              "leftValue": "={{ String($json.staffEmail ?? '') }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        2016,
+        -896
+      ],
+      "id": "9b3d6398-b246-453c-887b-8fc651457515",
+      "name": "Has Staff Email?"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Build Requested Alert').first().json.staffEmail }}",
+        "subject": "={{ $('Build Requested Alert').first().json.emailSubject }}",
+        "message": "={{ $('Build Requested Alert').first().json.emailHtml }}",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "TravelMate"
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        2240,
+        -816
+      ],
+      "id": "74419032-db97-4c5a-9283-93a76bff0b4f",
+      "name": "Email Responsible Staff",
+      "webhookId": "c024d93e-6417-4ce1-98bc-9fe69ae9f918",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "OQEnFfrjpNkDiW1J",
+          "name": "Gmail account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Receive Reservation": {
+      "main": [
+        [
+          {
+            "node": "Get Reservation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Reservation": {
+      "main": [
+        [
+          {
+            "node": "Get Booking",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Booking": {
+      "main": [
+        [
+          {
+            "node": "Get Supplier",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Supplier": {
+      "main": [
+        [
+          {
+            "node": "Which Update?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Which Update?": {
+      "main": [
+        [
+          {
+            "node": "Check Requested Sent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Check Confirmed Sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Requested Alert": {
+      "main": [
+        [
+          {
+            "node": "Has Staff Email?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alert Staff": {
+      "main": [
+        [
+          {
+            "node": "Prepare Requested Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Confirmed Update": {
+      "main": [
+        [
+          {
+            "node": "Alert Confirmed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alert Confirmed": {
+      "main": [
+        [
+          {
+            "node": "Prepare Confirmed Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Confirmed Log": {
+      "main": [
+        [
+          {
+            "node": "Log Confirmed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Requested Sent": {
+      "main": [
+        [
+          {
+            "node": "Requested Already?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Requested Already?": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Get Responsible Staff",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Confirmed Sent": {
+      "main": [
+        [
+          {
+            "node": "Confirmed Already?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confirmed Already?": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Build Confirmed Update",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Requested Log": {
+      "main": [
+        [
+          {
+            "node": "Log Requested",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Responsible Staff": {
+      "main": [
+        [
+          {
+            "node": "Build Requested Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Staff Email?": {
+      "main": [
+        [
+          {
+            "node": "Email Responsible Staff",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Alert Staff",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Responsible Staff": {
+      "main": [
+        [
+          {
+            "node": "Alert Staff",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "twv4zW6FOW3JBk81",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false,
+    "timezone": "Africa/Lagos",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all"
+  },
+  "versionId": "a01fa76d-48b5-4336-aad0-8e8b66458cbe",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "afeddca4458fc7b92912d5be306a14764ff31092ee90f992a8b6e9e690340f1d"
+  },
+  "nodeGroups": [],
+  "id": "BMPLvlcdugIAGHVY",
+  "tags": []
+}

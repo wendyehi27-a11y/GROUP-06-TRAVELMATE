@@ -1,0 +1,367 @@
+{
+  "name": "TravelMate - 03 Supplier Follow-Up",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        -96
+      ],
+      "id": "9326f43a-d72c-430b-a664-581e1afebdda",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "url": "https://bozgjvmfpucogxllohef.supabase.co/rest/v1/v_reservations_awaiting_confirmation?select=*",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        224,
+        -96
+      ],
+      "id": "b8b72a7f-5bc5-4f98-a350-c9a35105bd7d",
+      "name": "Get Awaiting Reservations",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "QsoW50Xk2Z2CqC1O",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "f6675e3b-a19a-417f-8802-3c78d496f2cb",
+              "leftValue": "={{ String($json.id ?? '') }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        448,
+        -96
+      ],
+      "id": "19da1fc2-53e0-45de-aca7-bf05b69d89bf",
+      "name": "Any Awaiting?"
+    },
+    {
+      "parameters": {
+        "jsCode": "const esc = (s) => String(s == null ? '' : s)\n  .replace(/&/g, '&amp;')\n  .replace(/</g, '&lt;')\n  .replace(/>/g, '&gt;');\n\nconst rows = $input.all().map((item) => item.json).filter((r) => r && r.id);\nconst now = new Date();\nconst today = now.toISOString().slice(0, 10);\n\nconst lines = rows.map((r, idx) => {\n  const reqDate = r.requested_at ? String(r.requested_at).slice(0, 10) : 'Unknown';\n  const daysWaiting = r.requested_at\n    ? Math.max(0, Math.floor((now - new Date(r.requested_at)) / 86400000))\n    : null;\n  const ageText = daysWaiting !== null ? ` (${daysWaiting}d ago)` : '';\n\n  return [\n    `${idx + 1}. <b>${esc(r.reservation_ref)}</b> — ${esc(r.status)}`,\n    `   Booking: ${esc(r.booking_ref)}`,\n    `   Supplier: ${esc(r.supplier_name)} (${esc(r.supplier_email || 'No email')})`,\n    `   Service: ${esc(r.service_required || 'Not specified')}`,\n    `   Requested: ${esc(reqDate)}${ageText}`,\n    `   Staff: ${esc(r.responsible_staff || 'Unassigned')}${r.responsible_staff_email ? ' (' + esc(r.responsible_staff_email) + ')' : ''}`\n  ].join('\\n');\n});\n\nconst staffNames = [...new Set(rows.map((r) => r.responsible_staff).filter(Boolean))];\nconst refs = rows.map((r) => r.reservation_ref).filter(Boolean);\n\nconst telegramText = [\n  `⏰ <b>Supplier Follow-Up Required (${rows.length})</b>`,\n  `Date: ${today}`,\n  '',\n  ...lines\n].join('\\n\\n');\n\nreturn [{\n  json: {\n    telegramText,\n    count: rows.length,\n    today,\n    refsList: refs.join(', '),\n    staffList: staffNames.length ? staffNames.join(', ') : 'Staff Telegram chat',\n    singleReservationId: rows.length === 1 ? rows[0].id : null\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        -96
+      ],
+      "id": "1da5d6da-e954-44f1-baa2-d1f11db1bf1a",
+      "name": "Build Follow-Up Digest"
+    },
+    {
+      "parameters": {
+        "chatId": "7462813859",
+        "text": "={{ $('Build Follow-Up Digest').first().json.telegramText }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        896,
+        -96
+      ],
+      "id": "6b9ff7ab-d3a2-46fd-a203-4daf69f82a4a",
+      "name": "Send Staff Follow-Up",
+      "webhookId": "9111b4fe-6ac5-4ea4-a244-205e907e2e1b",
+      "retryOnFail": true,
+      "alwaysOutputData": false,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "telegramApi": {
+          "id": "ofHGtC5ImTI63LAb",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const d = $('Build Follow-Up Digest').first().json;\n\nreturn [{\n  json: {\n    reservation_id: d.singleReservationId,\n    channel: 'Telegram',\n    event_type: 'Supplier follow-up',\n    recipient: d.staffList,\n    subject: `Supplier follow-up (${d.today}): ${d.count} awaiting confirmation`,\n    message_summary: `Daily follow-up sent for ${d.refsList}`,\n    delivery_status: 'Sent'\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2016,
+        -96
+      ],
+      "id": "f4447ef8-da1b-488f-ae83-0d734d72feb8",
+      "name": "Prepare Follow-Up Log"
+    },
+    {
+      "parameters": {
+        "tableId": "communication_log",
+        "dataToSend": "autoMapInputData"
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        2240,
+        -96
+      ],
+      "id": "7aa5718d-7b89-4b6f-998c-6b73e6a41283",
+      "name": "Log Follow-Up",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "supabaseApi": {
+          "id": "QsoW50Xk2Z2CqC1O",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const esc = (s) => String(s == null ? '' : s)\n  .replace(/&/g, '&amp;')\n  .replace(/</g, '&lt;')\n  .replace(/>/g, '&gt;');\n\nconst PORTAL_URL = 'https://pixel-perfect-echo-8433.lovable.app/awaiting-confirmation';\nconst TEST_INBOX = 'sulemanjosephjoe15@gmail.com';\nconst now = new Date();\nconst today = $now.setZone('Africa/Lagos').toISODate();\n\n// Every reservation still waiting (skip the empty {} from Always Output Data)\nconst rows = $('Get Awaiting Reservations').all().map((i) => i.json).filter((r) => r && r.id);\n\n// Group by responsible staff member; unassigned reservations stay in the Telegram digest only\nconst byStaff = {};\nfor (const r of rows) {\n  const email = String(r.responsible_staff_email || '').trim();\n  if (!email) continue;\n  if (!byStaff[email]) byStaff[email] = { name: r.responsible_staff || 'Team member', items: [] };\n  byStaff[email].items.push(r);\n}\n\nconst out = [];\nfor (const [rawEmail, group] of Object.entries(byStaff)) {\n  const isDummyEmail = /@example\\.(com|org|net)$|\\.example$/i.test(rawEmail);\n  const staffEmail = (isDummyEmail && TEST_INBOX) ? TEST_INBOX : rawEmail;\n  const firstName = String(group.name).trim().split(' ')[0];\n\n  // Oldest request first\n  const items = group.items.slice().sort((a, b) => String(a.requested_at || '').localeCompare(String(b.requested_at || '')));\n\n  const rowsHtml = items.map((r) => {\n    const days = r.requested_at ? Math.max(0, Math.floor((now - new Date(r.requested_at)) / 86400000)) : null;\n    return `<tr>\n<td style=\"padding:8px 6px;border-bottom:1px solid #e5e7eb\"><strong>${esc(r.reservation_ref)}</strong><br><span style=\"color:#6b7280\">${esc(r.booking_ref)}</span></td>\n<td style=\"padding:8px 6px;border-bottom:1px solid #e5e7eb\">${esc(r.supplier_name)}<br><span style=\"color:#6b7280\">${esc(r.supplier_email || 'No email on record')}</span></td>\n<td style=\"padding:8px 6px;border-bottom:1px solid #e5e7eb\">${esc(r.service_required || 'Not specified')}</td>\n<td style=\"padding:8px 6px;border-bottom:1px solid #e5e7eb;text-align:right\">${esc(r.status)}<br><span style=\"color:#6b7280\">${days === null ? 'Waiting time unknown' : days + (days === 1 ? ' day' : ' days') + ' waiting'}</span></td>\n</tr>`;\n  }).join('\\n');\n\n  const count = items.length;\n  const emailSubject = `Follow-up: ${count} reservation${count === 1 ? '' : 's'} awaiting supplier confirmation | TravelMate`;\n\n  const emailHtml = `<div style=\"font-family:Arial,Helvetica,sans-serif;max-width:640px;margin:0 auto;color:#111827;line-height:1.5\">\n<h2 style=\"margin:0 0 4px\">TravelMate</h2>\n<p style=\"margin:0 0 16px;color:#6b7280\">Supplier follow-up, ${esc(today)}</p>\n<p>Hello ${esc(firstName)},</p>\n<p>You are the responsible staff member for ${count} reservation${count === 1 ? '' : 's'} still waiting for supplier confirmation. Oldest first:</p>\n<table style=\"width:100%;border-collapse:collapse;font-size:14px\">\n<tr><th style=\"text-align:left;padding:6px;color:#6b7280\">Reservation</th><th style=\"text-align:left;padding:6px;color:#6b7280\">Supplier</th><th style=\"text-align:left;padding:6px;color:#6b7280\">Service</th><th style=\"text-align:right;padding:6px;color:#6b7280\">Status</th></tr>\n${rowsHtml}\n</table>\n<p style=\"margin-top:16px\">Please follow up with each supplier and record the confirmation reference in the staff portal:</p>\n<p><a href=\"${PORTAL_URL}\">Open Awaiting Confirmation</a></p>\n<p style=\"color:#6b7280;font-size:12px;margin-top:24px\">Automated daily follow-up from TravelMate.</p>\n</div>`;\n\n  out.push({ json: {\n    staffName: group.name,\n    staffEmail,\n    rawStaffEmail: rawEmail,\n    count,\n    refs: items.map((r) => r.reservation_ref).join(', '),\n    singleReservationId: count === 1 ? items[0].id : null,\n    emailSubject,\n    emailHtml\n  } });\n}\n\nreturn out;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        -96
+      ],
+      "id": "2b199f2d-f165-47f2-8bfb-6cc1ff2e740b",
+      "name": "Build Staff Follow-Ups"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.staffEmail }}",
+        "subject": "={{ $json.emailSubject }}",
+        "message": "={{ $json.emailHtml }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1344,
+        -96
+      ],
+      "id": "a1e68b7c-1804-4d77-b14e-0da42e36dc85",
+      "name": "Email Staff Follow-Up",
+      "webhookId": "0d43bc20-ddce-4420-81f8-8d8fda464274",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "OQEnFfrjpNkDiW1J",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const staff = $('Build Staff Follow-Ups').all().map((i) => i.json);\n\n// One row per staff email, all rows with the same fields\nreturn staff.map((s) => ({ json: {\n  reservation_id: s.singleReservationId,\n  channel: 'Email',\n  event_type: 'Supplier follow-up',\n  recipient: s.staffEmail,\n  subject: s.emailSubject,\n  message_summary: 'Follow-up sent to ' + s.staffName + ' for ' + s.refs,\n  delivery_status: 'Sent'\n} }));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1568,
+        -96
+      ],
+      "id": "bf7ad138-cc36-4958-a177-92c66b52019e",
+      "name": "Prepare Staff Email Log"
+    },
+    {
+      "parameters": {
+        "tableId": "communication_log",
+        "dataToSend": "autoMapInputData"
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1792,
+        -96
+      ],
+      "id": "2355e057-ce98-4c6c-9502-7cbf4545964e",
+      "name": "Log Staff Emails",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "supabaseApi": {
+          "id": "QsoW50Xk2Z2CqC1O",
+          "name": "Supabase account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get Awaiting Reservations",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Awaiting Reservations": {
+      "main": [
+        [
+          {
+            "node": "Any Awaiting?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any Awaiting?": {
+      "main": [
+        [
+          {
+            "node": "Build Follow-Up Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Follow-Up Digest": {
+      "main": [
+        [
+          {
+            "node": "Send Staff Follow-Up",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Staff Follow-Up": {
+      "main": [
+        [
+          {
+            "node": "Build Staff Follow-Ups",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Follow-Up Log": {
+      "main": [
+        [
+          {
+            "node": "Log Follow-Up",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Staff Follow-Ups": {
+      "main": [
+        [
+          {
+            "node": "Email Staff Follow-Up",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Staff Follow-Up": {
+      "main": [
+        [
+          {
+            "node": "Prepare Staff Email Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Staff Email Log": {
+      "main": [
+        [
+          {
+            "node": "Log Staff Emails",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Staff Emails": {
+      "main": [
+        [
+          {
+            "node": "Prepare Follow-Up Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "twv4zW6FOW3JBk81",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false,
+    "timezone": "Africa/Lagos",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all"
+  },
+  "versionId": "639449be-3cf1-4abf-b0c9-cac0a239a90a",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "afeddca4458fc7b92912d5be306a14764ff31092ee90f992a8b6e9e690340f1d"
+  },
+  "nodeGroups": [],
+  "id": "k3tWAxzw0EHnInKv",
+  "tags": []
+}
