@@ -38,7 +38,7 @@ Component 11 reacts to changes in the TravelMate database and sends the right em
 | B. Supplier categories | Category dropdown and filter with the six brief values |
 | C. Reservation management | Staff portal → **Reservations**: booking, supplier, service, reservation date, confirmation reference, status, responsible staff (required) |
 | D. Reservation statuses | Row actions: Request, Mark Awaiting Confirmation, Confirm (requires a confirmation reference), Reject, Cancel |
-| E. Supplier follow-up | Portal **Awaiting Confirmation** page (oldest first, days waiting) + workflow 02 emails the responsible staff member + workflow 03 daily digest |
+| E. Supplier follow-up | Portal **Awaiting Confirmation** page (oldest first, days waiting) + workflow 02 emails the responsible staff member when a reservation is requested + workflow 03 emails each responsible staff member their waiting reservations every morning |
 
 ---
 
@@ -50,7 +50,7 @@ Workflows 02 and 03 belong to Component 8 and are stored in the `component-08-su
 | --- | --- | --- |
 | `TravelMate - 01 New Enquiry.json` | Customer acknowledgement + staff alert | Webhook `enquiries` INSERT → `/webhook/travelmate-new-enquiry` |
 | `TravelMate - 02 Reservation Updates.json` (in `component-08-suppliers-reservations`) | Requested: email to the responsible staff member + staff alert. Confirmed: internal update with confirmation reference | Webhook `reservations` INSERT, UPDATE → `/webhook/travelmate-reservation` |
-| `TravelMate - 03 Supplier Follow-Up.json` (in `component-08-suppliers-reservations`) | Daily digest of reservations still Requested or Awaiting Confirmation | Schedule, daily 09:00 Africa/Lagos |
+| `TravelMate - 03 Supplier Follow-Up.json` (in `component-08-suppliers-reservations`) | Daily email to each responsible staff member with their reservations still Requested or Awaiting Confirmation + staff digest | Schedule, daily 09:00 Africa/Lagos |
 | `TravelMate - 04 Payment Updates.json` | Customer email + staff alert for Awaiting Verification, Partially Paid, Fully Paid, Refunded | Webhook `payments` INSERT, UPDATE → `/webhook/travelmate-payment` |
 | `TravelMate - 05 Payment Reminders.json` | Customer reminders for unpaid balances + staff digest (3-day skip) | Schedule, daily 09:00 Africa/Lagos |
 | `TravelMate - 06 Booking Created.json` | Booking confirmation email + staff alert | Webhook `bookings` INSERT → `/webhook/travelmate-booking` |
@@ -164,7 +164,7 @@ Check the n8n **Executions** tab, the Gmail test inbox, the Telegram chat and th
 | Database webhooks are fire-and-forget | Duplicate checks against `communication_log` make re-runs safe; retries on external calls; failures trigger the error workflow |
 | 04 Payment Updates has no `communication_log` duplicate check | It relies on "status or amount actually changed". A repeated webhook for the same change could resend the payment email |
 | `payment_id` is not filled on 04/05 log rows | Payment messages are linked by `booking_id` and `customer_id` |
-| Staff alerts go to one shared Telegram chat | The responsible staff member is also emailed for new reservations (02); the daily follow-up digest (03) names each responsible person |
+| Staff alerts also go to one shared Telegram chat | Responsible staff are emailed directly for new reservations (02) and every morning while a reservation is still waiting (03) |
 | `communication_log` has no `itinerary_id` column | Itinerary messages are linked by `booking_id` and `customer_id`; the itinerary reference is in the subject and summary |
 | Changes to `itinerary_days` only (day-by-day plan) do not trigger 11 | 11 watches the main itinerary fields and the version number; staff raise the version to re-issue an itinerary |
 | Sample customers use `example.com` addresses | Redirected to a test inbox; the log records the address the email was actually sent to |
