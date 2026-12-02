@@ -1,118 +1,183 @@
-# Components 8 and 11: Automated Communication and Supplier Reservations
+# Components 8 and 11: Supplier Reservations and Automated Communication
 
-**Owner:** Suleman Joseph  
-**Stack:** n8n (self-hosted), Supabase (Postgres), Gmail, Telegram  
-**Shared database:** Aminat’s Supabase project (Component 3)
+**Owner:** Suleman Joseph
+**Group:** TravelMate Group 06
+**Stack:** n8n (self-hosted, Docker + ngrok), Supabase (Postgres), Lovable, Gmail, Telegram
+**Shared database:** Aminat's Supabase project (Component 3)
+**Staff portal (Component 8):** https://pixel-perfect-echo-8433.lovable.app
 
-These n8n workflows react to changes in the TravelMate database and send the right message using real database data. Every message is recorded in `communication_log`.
+Component 8 lets staff manage suppliers and the supplier reservations for every booking.
+Component 11 reacts to changes in the TravelMate database and sends the right email or staff alert using real database data. Every message is recorded in `communication_log`.
 
-## What is in this folder
+---
 
-| Item | Purpose | Trigger |
+## 1. Coverage of the brief
+
+### Component 11: Automated Communication and Notifications
+
+| Business event (brief) | Expected communication (brief) | Workflow | Logged as `event_type` |
+| --- | --- | --- | --- |
+| New travel enquiry | Customer acknowledgement and staff notification | 01 New Enquiry | `New enquiry` |
+| Quotation sent | Quotation notification | 07 Quotation Sent | `Quotation sent` |
+| Quotation approaching expiry | Follow-up reminder | 10 Daily Customer Reminders | `Quotation expiry reminder` |
+| Booking created | Booking confirmation | 06 Booking Created | `Booking confirmation` |
+| Outstanding booking information | Customer reminder | 10 Daily Customer Reminders | `Outstanding information reminder` |
+| Payment recorded | Payment acknowledgement | 04 Payment Updates (+ 05 Payment Reminders) | `Payment acknowledgement`, `Payment verification pending`, `Payment refund`, `Payment reminder` |
+| Reservation requested | Notification to responsible staff | 02 Reservation Updates | `Reservation requested` |
+| Supplier confirms reservation | Internal booking update | 02 Reservation Updates | `Supplier confirmed` |
+| Travel date approaching | Travel preparation reminder | 10 Daily Customer Reminders | `Travel reminder` |
+| Itinerary updated | Updated itinerary notification | 11 Itinerary Updated | `Itinerary updated` |
+| Trip completed | Feedback request | 09 Feedback Request | `Feedback request` |
+| New support enquiry | Support staff notification | 08 Support Enquiry | `Support enquiry` |
+
+### Component 8: Supplier and Reservation Coordination
+
+| Brief requirement | Where it is delivered |
+| --- | --- |
+| A. Supplier records | Staff portal → **Suppliers**: add, edit, activate/deactivate (name, contact person, email, phone, category, location, services, notes) |
+| B. Supplier categories | Category dropdown and filter with the six brief values |
+| C. Reservation management | Staff portal → **Reservations**: booking, supplier, service, reservation date, confirmation reference, status, responsible staff (required) |
+| D. Reservation statuses | Row actions: Request, Mark Awaiting Confirmation, Confirm (requires a confirmation reference), Reject, Cancel |
+| E. Supplier follow-up | Portal **Awaiting Confirmation** page (oldest first, days waiting) + workflow 02 emails the responsible staff member + workflow 03 daily digest |
+
+---
+
+## 2. What is in this folder
+
+| File | Purpose | Trigger |
 | --- | --- | --- |
-| `TravelMate - 01 New Enquiry.json` | Customer acknowledgement email + staff Telegram alert | Database webhook on `enquiries` INSERT → `/webhook/travelmate-new-enquiry` |
-| `TravelMate - 02 Reservation Updates.json` | Staff alert when a reservation is Requested; internal update when a supplier Confirms | Database webhook on `reservations` INSERT and UPDATE → `/webhook/travelmate-reservation` |
-| `TravelMate - 03 Supplier Follow-Up.json` | Daily Telegram digest of reservations still Requested or Awaiting Confirmation | Schedule Trigger daily at 9:00 AM (Africa/Lagos) |
-| `TravelMate - 04 Payment Updates.json` | Customer email + staff Telegram alert when a payment status changes | Database webhook on `payments` INSERT/UPDATE → `/webhook/travelmate-payment` |
-| `TravelMate - 05 Payment Reminders.json` | Daily customer reminder emails + staff digest for unpaid balances (skips bookings reminded in the last 3 days) | Schedule Trigger daily at 9:00 AM (Africa/Lagos) |
-| `TravelMate - Daily Quotation Expiry.json` | Calls `expire_quotations()` to mark overdue quotations as Expired | Schedule Trigger daily |
+| `TravelMate - 01 New Enquiry.json` | Customer acknowledgement + staff alert | Webhook `enquiries` INSERT → `/webhook/travelmate-new-enquiry` |
+| `TravelMate - 02 Reservation Updates.json` | Requested: email to the responsible staff member + staff alert. Confirmed: internal update with confirmation reference | Webhook `reservations` INSERT, UPDATE → `/webhook/travelmate-reservation` |
+| `TravelMate - 03 Supplier Follow-Up.json` | Daily digest of reservations still Requested or Awaiting Confirmation | Schedule, daily 09:00 Africa/Lagos |
+| `TravelMate - 04 Payment Updates.json` | Customer email + staff alert for Awaiting Verification, Partially Paid, Fully Paid, Refunded | Webhook `payments` INSERT, UPDATE → `/webhook/travelmate-payment` |
+| `TravelMate - 05 Payment Reminders.json` | Customer reminders for unpaid balances + staff digest (3-day skip) | Schedule, daily 09:00 Africa/Lagos |
+| `TravelMate - 06 Booking Created.json` | Booking confirmation email + staff alert | Webhook `bookings` INSERT → `/webhook/travelmate-booking` |
+| `TravelMate - 07 Quotation Sent.json` | Quotation email with cost breakdown + staff alert, when a quotation becomes Sent | Webhook `quotations` INSERT, UPDATE → `/webhook/travelmate-quotation` |
+| `TravelMate - 08 Support Enquiry.json` | Staff alert with priority marker for every new support ticket | Webhook `support_tickets` INSERT → `/webhook/travelmate-support-ticket` |
+| `TravelMate - 09 Feedback Request.json` | Feedback request for finished trips + staff digest | Schedule, daily 10:00 Africa/Lagos |
+| `TravelMate - 10 Daily Customer Reminders.json` | Quotation expiry, travel date approaching and outstanding information reminders + staff digest | Schedule, daily 09:30 Africa/Lagos |
+| `TravelMate - 11 Itinerary Updated.json` | Updated itinerary email (shows what changed) + staff alert | Webhook `itineraries` UPDATE → `/webhook/travelmate-itinerary` |
+| `TravelMate - Daily Quotation Expiry.json` | Calls `expire_quotations()` to mark overdue quotations Expired | Schedule, daily |
 | `TravelMate - Error Alerts.json` | Telegram alert whenever any workflow fails | n8n Error Trigger |
-| `starter-database/` | Original draft `schema.sql` and `seed.sql` used for early testing | Historical only — the live database is owned by Component 3 |
+| `starter-database/` | Original draft `schema.sql` and `seed.sql` | Historical only. The live database is owned by Component 3 |
 
-## How the workflows behave
+---
 
-**New enquiry.** Reads the enquiry, customer and destination. Checks `communication_log` so the same enquiry is never acknowledged twice. Sends the email and Telegram alert, then logs both.
+## 3. How the workflows behave
 
-**Reservation updates.** Reads the reservation, booking and supplier. `Requested` sends a staff alert. `Confirmed` sends an internal update that includes the confirmation reference. Both branches check `communication_log` before sending.
+All workflows follow the same pattern:
 
-**Supplier follow-up.** Reads the view `v_reservations_awaiting_confirmation` and sends one Telegram digest listing every reservation that is still waiting.
+**Trigger → read the real records → duplicate check → build message → send → log**
 
-**Payment updates.** Handles the four actionable statuses: Awaiting Verification, Partially Paid, Fully Paid, Refunded. Never states that a payment was received unless the status is exactly `Fully Paid`.
+- **Real data only.** Every name, reference, date and amount is read from the database at send time. Money and statuses are never decided by AI.
+- **Change filters.** Workflows that listen to UPDATE events (04, 07, 11) first inspect the old and new row and continue only when a meaningful change happened (for example, a quotation *becoming* Sent, or a customer-facing itinerary field changing). Edits that change nothing important are ignored.
+- **Duplicate protection.** Before sending, workflows check `communication_log` for the same `event_type` and linked record (enquiry, quotation, booking, reservation or support ticket). Scheduled reminders skip anything already reminded: quotation expiry, travel and feedback once per record; outstanding information and payment reminders at most every 3 days.
+- **Payment wording rule.** A payment is only described as received when `payments.status` is exactly `Fully Paid`.
+- **Missing email addresses.** If a customer or staff member has no email, the email is skipped, staff are still alerted, and the log records what happened (`Skipped` where relevant).
+- **Digests.** Scheduled workflows send one email per customer and one Telegram digest per run (a Merge node collects both branches so the digest is sent once).
+- **Sample addresses.** Sample `@example.com` and `.example` addresses are redirected to a test inbox so the demo works without real customers. The staff alert still shows the original address.
+- **Logging.** Every email and Telegram message is written to `communication_log` with the linked customer, booking, enquiry, quotation, reservation or support ticket.
+- **Errors.** Every workflow uses `TravelMate - Error Alerts` as its error workflow. Nodes that call external services retry 3 times, 2 seconds apart.
 
-**Payment reminders.** Finds payments with an outstanding balance, skips any booking that already received a “Payment reminder” in the last 3 days, sends the customer email, then a staff digest, and logs every message.
+---
 
-**Rules.** Statuses and money come only from the database or from workflow conditions. AI is never used to decide them. Every message is logged. Sample `@example.com` addresses are redirected to a test inbox.
+## 4. Staff portal (Component 8)
 
-## Setup
+Built in Lovable, connected directly to the shared Supabase database (no Lovable Cloud, no new tables).
 
-1. The live database is Aminat’s shared Supabase project. Do not run `schema.sql` or `seed.sql` on it.
+- **Suppliers:** list with search and category filter; add and edit suppliers; activate or deactivate.
+- **Reservations:** list with search and status filter; new reservation form (booking, supplier, service, date, responsible staff required); row actions to change status. Confirm requires a confirmation reference and sets `confirmed_at`. Reject or Cancel clears the confirmation reference and date.
+- **Awaiting Confirmation:** reservations that are Requested or Awaiting Confirmation, oldest first, with supplier email, days waiting, responsible staff and a Confirm button.
+- **Access:** staff email and password login (no public sign-up). The **DB Key** button stores the database **public (anon) key** in the browser. The secret service_role key must never be entered in the portal.
+
+Changes made in the portal trigger the Component 11 workflows automatically: a new Requested reservation emails the responsible staff member and alerts staff; a Confirmed reservation sends the internal update.
+
+---
+
+## 5. Setup
+
+1. The live database is Aminat's shared Supabase project. Do **not** run `schema.sql` or `seed.sql` on it.
 2. In n8n, import each `.json` file with **Workflows → Import from file**.
-3. Create credentials in n8n and select them in the nodes (no secrets are stored in these files):
-   - Supabase API credential (project URL + service_role key)
-   - Gmail OAuth2 credential
-   - Telegram Bot credential
-4. Publish the workflows. Set `TravelMate - Error Alerts` as the **Error Workflow** on every other workflow.
-5. In Supabase, create the database webhooks (HTTP POST) with headers `Content-Type: application/json` and `ngrok-skip-browser-warning: true`:
-   - `travelmate_new_enquiry` — table `enquiries`, event INSERT → `https://<n8n-public-url>/webhook/travelmate-new-enquiry`
-   - `travelmate_reservation` — table `reservations`, events INSERT and UPDATE → `https://<n8n-public-url>/webhook/travelmate-reservation`
-   - `travelmate_payment` — table `payments`, events INSERT and UPDATE → `https://<n8n-public-url>/webhook/travelmate-payment`
-6. Workflow time zones that need exact local time should be set to `Africa/Lagos` in the workflow Settings.
+3. Create these credentials in n8n and select them in the nodes (no secrets are stored in these files):
+   - Supabase API (project URL + service_role key, kept only in n8n)
+   - Gmail OAuth2
+   - Telegram Bot
+4. In each workflow's **Settings**: Timezone `Africa/Lagos`, Error Workflow `TravelMate - Error Alerts`, save successful and failed production executions. The n8n server's default timezone is not Lagos, so this setting is required for the scheduled workflows.
+5. Publish every workflow.
+6. In Supabase → Database Webhooks, create these HTTP POST webhooks with headers `Content-Type: application/json` and `ngrok-skip-browser-warning: true`:
 
-## Test it (sample data only)
+| Webhook | Table | Events | URL |
+| --- | --- | --- | --- |
+| `travelmate_new_enquiry` | `enquiries` | INSERT | `https://<n8n-public-url>/webhook/travelmate-new-enquiry` |
+| `travelmate_reservation` | `reservations` | INSERT, UPDATE | `https://<n8n-public-url>/webhook/travelmate-reservation` |
+| `travelmate_payment` | `payments` | INSERT, UPDATE | `https://<n8n-public-url>/webhook/travelmate-payment` |
+| `travelmate_booking` | `bookings` | INSERT | `https://<n8n-public-url>/webhook/travelmate-booking` |
+| `travelmate_quotation` | `quotations` | INSERT, UPDATE | `https://<n8n-public-url>/webhook/travelmate-quotation` |
+| `travelmate_support_ticket` | `support_tickets` | INSERT | `https://<n8n-public-url>/webhook/travelmate-support-ticket` |
+| `travelmate_itinerary` | `itineraries` | UPDATE | `https://<n8n-public-url>/webhook/travelmate-itinerary` |
 
-Tell Aminat before inserting or updating any rows on the shared database.
+---
+
+## 6. Test it (sample data only)
+
+Tell Aminat and the owner of the table before inserting or updating rows on the shared database.
 
 ```sql
--- New enquiry
-insert into enquiries (
-  customer_id, destination_id, category, status,
-  number_of_travellers, budget
-) values (
-  1, 1, 'Holiday Package', 'New',
-  2, 1500000
-);
+-- 01 New enquiry
+insert into enquiries (customer_id, destination_id, category, status, number_of_travellers, budget)
+values (1, 1, 'Holiday Package', 'New', 2, 1500000);
 
--- Reservation requested
-insert into reservations (
-  booking_id, supplier_id, service_required, status
-) values (
-  1, 1, 'Hotel stay', 'Requested'
-);
+-- 07 Quotation sent (create as Draft, then mark Sent)
+insert into quotations (enquiry_id, customer_id, destination_id, travel_start_date, travel_end_date,
+  number_of_travellers, selected_services, accommodation_cost, transport_cost, activity_cost,
+  other_charges, valid_until, status, created_by)
+values (1, 1, 1, '2027-03-10', '2027-03-15', 2, 'TEST - Zanzibar beach stay',
+  1200000, 300000, 250000, 50000, current_date + 14, 'Draft', 1)
+returning id;
+update quotations set status = 'Sent' where id = <returned id>;
 
--- Supplier confirmed
-update reservations
-set status = 'Confirmed',
-    confirmation_reference = 'HTL-DEMO-001'
-where id = (select max(id) from reservations);
+-- 08 Support enquiry
+insert into support_tickets (customer_id, category, description, priority, resolution_status)
+values (7, 'Travel Documentation', 'TEST - Which documents do I need?', 'High', 'Open');
 
--- Payment status change (example: mark a payment Fully Paid)
-update payments
-set status = 'Fully Paid',
-    amount_recorded = expected_amount
-where payment_ref = 'PAY-00001';
+-- 11 Itinerary updated
+update itineraries set transport_information = 'Private airport transfer', version = version + 1
+where id = 1;
 ```
 
-Check the **Executions** tab in n8n, the Gmail inbox, the Telegram chat, and the `communication_log` table.
+- **02 Reservation updates:** in the staff portal, create a reservation with status Requested, then Confirm it with a reference.
+- **04 Payment updates:** record a payment entry in the Component 7 payments app.
+- **06 Booking created:** accept a quotation and call `convert_quotation_to_booking`.
+- **03, 05, 09, 10 (scheduled):** open the workflow and click **Execute workflow**. A second run must send nothing (duplicate protection).
 
-## Limitations and how they are handled
+Check the n8n **Executions** tab, the Gmail test inbox, the Telegram chat and the `communication_log` table.
 
-- **Self-hosted n8n behind a free ngrok tunnel.** Docker and ngrok must be running. If the public URL changes, every Supabase webhook URL must be updated.
-- **Free tiers** (Gmail, Telegram, Supabase) are sufficient for sample volumes.
-- **Database webhooks are fire-and-forget.** Duplicate checks against `communication_log` make re-runs safe. Nodes that call external services have Retry On Fail (3 tries, 2000 ms). Any failure triggers the error workflow.
-- **Sample data only.** No real customers. Payments are records only.
-- **Scheduled workflows** use the workflow Timezone setting (set to `Africa/Lagos` where exact local time matters).
+---
 
-## Status
+## 7. Limitations and how they are handled
+
+| Limitation | How it is handled |
+| --- | --- |
+| Self-hosted n8n behind a free ngrok tunnel | Docker and ngrok must be running. If the public URL changes, every Supabase webhook URL must be updated |
+| Database webhooks are fire-and-forget | Duplicate checks against `communication_log` make re-runs safe; retries on external calls; failures trigger the error workflow |
+| 04 Payment Updates has no `communication_log` duplicate check | It relies on "status or amount actually changed". A repeated webhook for the same change could resend the payment email |
+| `payment_id` is not filled on 04/05 log rows | Payment messages are linked by `booking_id` and `customer_id` |
+| Staff alerts go to one shared Telegram chat | The responsible staff member is also emailed for new reservations (02); the daily follow-up digest (03) names each responsible person |
+| `communication_log` has no `itinerary_id` column | Itinerary messages are linked by `booking_id` and `customer_id`; the itinerary reference is in the subject and summary |
+| Changes to `itinerary_days` only (day-by-day plan) do not trigger 11 | 11 watches the main itinerary fields and the version number; staff raise the version to re-issue an itinerary |
+| Sample customers use `example.com` addresses | Redirected to a test inbox; the log records the address the email was actually sent to |
+| Free tiers (Gmail, Telegram, Supabase, Lovable) | Sufficient for sample volumes. Supabase free projects pause after a week without activity; Lovable builds use limited credits |
+| n8n server default timezone is not Lagos | Every scheduled workflow sets Timezone = Africa/Lagos; date maths in reminders uses Lagos time |
+| Travel date reminder | Built and wired like the other reminders; sends only when a booking starts within 7 days |
+| Sample data only | No real customers, suppliers or payments. Payments are records only |
+
+---
+
+## 8. Status
 
 **Built and demonstrated with sample data**
 
-- New enquiry (customer email + staff alert) with duplicate protection
-- Reservation requested and Supplier confirmed with duplicate protection
-- Supplier follow-up daily digest
-- Payment updates for all four actionable statuses with correct wording
-- Payment reminders with 3-day duplicate protection
-- Daily quotation expiry job
-- Global error alerts
-
-**Still to build (Component 11 remaining events)**
-
-- Quotation sent
-- Quotation nearing expiry reminder (customer email)
-- Booking created confirmation
-- Outstanding booking information reminder
-- Travel date approaching reminder
-- Itinerary updated
-- Trip completed feedback request
-- New support enquiry staff alert
-
-These will be added as the relevant tables and status changes become available on the shared database.
+- Component 8 staff portal: suppliers, reservations, status actions, Awaiting Confirmation page
+- All 12 Component 11 business events, logged in `communication_log`
+- Duplicate protection on every event
+- Daily quotation expiry job and global error alerts
