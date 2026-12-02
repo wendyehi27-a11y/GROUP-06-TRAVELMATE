@@ -1,4 +1,3 @@
-Files and resources for managing travel suppliers and reservations.
 # Component 8: Supplier and Reservation Coordination
 
 **Owner:** Suleman Joseph
@@ -19,7 +18,7 @@ TravelMate works with hotels, transport providers, tour guides and activity oper
 | B. Supplier categories | Category dropdown and filter with exactly: Accommodation, Transport, Tour Guide, Activities, Event or Attraction Provider, Other Travel Services |
 | C. Reservation management | Portal **Reservations** page: for each booking, record supplier, service required, reservation date, confirmation reference, status and responsible staff (required) |
 | D. Reservation statuses | Row actions: Request, Mark Awaiting Confirmation, Confirm (requires a confirmation reference), Reject, Cancel. Not Requested is the default |
-| E. Supplier follow-up | Portal **Awaiting Confirmation** page (oldest first, days waiting, Confirm button) + workflow 02 emails the responsible staff member when a reservation is requested + workflow 03 sends a daily follow-up digest |
+| E. Supplier follow-up | Portal **Awaiting Confirmation** page (oldest first, days waiting, Confirm button) + workflow 02 emails the responsible staff member when a reservation is requested + workflow 03 emails each responsible staff member their own waiting reservations every morning and posts a digest to the staff chat |
 | Required result: track all supplier arrangements for each booking | Reservations list shows the booking reference, supplier, status and confirmation reference on every row, with search and status filter |
 
 ---
@@ -30,7 +29,7 @@ TravelMate works with hotels, transport providers, tour guides and activity oper
 | --- | --- |
 | `README.md` | This document |
 | `TravelMate - 02 Reservation Updates.json` | n8n workflow. **Requested:** emails the responsible staff member (with supplier contact details and a link to the portal) and alerts the staff Telegram chat. **Confirmed:** sends an internal update with the confirmation reference. Webhook on `reservations` INSERT and UPDATE → `/webhook/travelmate-reservation` |
-| `TravelMate - 03 Supplier Follow-Up.json` | n8n workflow. Daily 09:00 (Africa/Lagos) digest of every reservation still Requested or Awaiting Confirmation, read from the view `v_reservations_awaiting_confirmation`, naming the responsible staff member and days waiting |
+| `TravelMate - 03 Supplier Follow-Up.json` | n8n workflow. Daily 09:00 (Africa/Lagos). Reads every reservation still Requested or Awaiting Confirmation from the view `v_reservations_awaiting_confirmation`, emails **each responsible staff member** their own list (oldest first, supplier contact, days waiting, portal link) and posts one digest to the staff Telegram chat |
 
 The other TravelMate messages (enquiries, quotations, bookings, payments, itineraries, feedback, support) are in `component-11-automated-communication`.
 
@@ -65,7 +64,9 @@ Built in Lovable and connected **directly** to the shared Supabase database. No 
 Staff portal ──writes──> reservations table ──database webhook──> n8n 02 Reservation Updates
                                                                     ├─ Requested → email responsible staff + Telegram alert
                                                                     └─ Confirmed → Telegram internal update
-                               v_reservations_awaiting_confirmation ──daily 09:00──> n8n 03 Supplier Follow-Up digest
+                               v_reservations_awaiting_confirmation ──daily 09:00──> n8n 03 Supplier Follow-Up
+                                                                    ├─ email to each responsible staff member
+                                                                    └─ Telegram digest for the staff chat
 ```
 
 - Every message is recorded in `communication_log` (`Reservation requested`, `Supplier confirmed`, `Supplier follow-up`).
@@ -94,7 +95,7 @@ Tell Aminat before creating test rows on the shared database.
 3. **Supplier confirmed:** click **Confirm** and enter a confirmation reference.
    - Expected: a Telegram internal update showing the reference; the reservation leaves Awaiting Confirmation.
 4. **Duplicate check:** confirm the same reservation again. No second update is sent.
-5. **Follow-up:** open workflow 03 and click **Execute workflow**. The digest lists every reservation still awaiting confirmation.
+5. **Follow-up:** open workflow 03 and click **Execute workflow**. Each responsible staff member receives one email listing their waiting reservations, and the Telegram digest lists every reservation still awaiting confirmation.
 6. Check the result in `communication_log`:
 
 ```sql
@@ -113,7 +114,7 @@ order by sent_at desc;
 | Lovable free plan has limited build credits | The portal is complete; further changes are made in small, targeted prompts |
 | All staff logins have the same access (no per-role permissions) | Acceptable for a small trusted team; public sign-up is off (database limitation documented in Component 3) |
 | The public key is stored in the browser | Only the public (anon) key is used; database security rules and staff login protect the data. The secret key stays in n8n |
-| Staff alerts go to one shared Telegram chat | The responsible staff member is also emailed directly when a reservation is requested; the daily digest names each person |
+| Staff alerts also go to one shared Telegram chat | Responsible staff are emailed directly: when a reservation is requested (02) and every morning while it is still waiting (03). Unassigned reservations appear only in the shared digest; the portal now requires a responsible staff member |
 | Sample staff and supplier emails use `.example` addresses | n8n redirects them to a test inbox so the demo works without real people |
 | n8n runs behind a free ngrok tunnel | Docker and ngrok must be running; if the URL changes, the Supabase webhook URL must be updated |
 | Sample data only | No real suppliers, customers or bookings are used |
@@ -127,5 +128,5 @@ order by sent_at desc;
 - Staff portal: suppliers, reservations, all six statuses, Awaiting Confirmation page
 - Reservation requested: responsible staff email + staff alert
 - Supplier confirmed: internal update with confirmation reference
-- Daily supplier follow-up digest
+- Daily supplier follow-up: email to each responsible staff member + staff digest
 - All messages logged in `communication_log` with duplicate protection
