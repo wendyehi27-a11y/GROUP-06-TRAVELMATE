@@ -1,0 +1,71 @@
+{
+  "name": "Component 9 - 05 Create Preparation Items",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "c9-05-manual",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.SUPABASE_URL }}/rest/v1/preparation_items",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "select", "value": "booking_id,item_type,description" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c9-05-fetch-existing",
+      "name": "Fetch Existing Preparation Items",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Incoming items carry: booking_id, preparation_items[] (from Workflow 2)\n// Existing items were fetched above, as a single HTTP response array.\nconst existing = new Set();\nfor (const e of $input.all()) {\n  for (const row of (Array.isArray(e.json) ? e.json : [e.json])) {\n    if (!row || row.booking_id == null) continue;\n    existing.add(`${row.booking_id}||${row.item_type}||${row.description || ''}`);\n  }\n}\n\n// Reconstruct candidate items from whatever the caller supplied.\nconst candidates = [];\nfor (const it of $items) {\n  const j = it.json;\n  if (!j.booking_id || !Array.isArray(j.preparation_items)) continue;\n  for (const p of j.preparation_items) {\n    if (!p.item_type) continue;\n    const key = `${j.booking_id}||${p.item_type}||${p.description || ''}`;\n    if (existing.has(key)) continue;\n    existing.add(key);\n    candidates.push({ booking_id: j.booking_id, item_type: p.item_type, description: p.description || null });\n  }\n}\nreturn [{ json: { __prepRows: candidates, skipped: $items.length - candidates.length } }];"
+      },
+      "id": "c9-05-dedupe",
+      "name": "Deduplicate Preparation Items",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.SUPABASE_URL }}/rest/v1/preparation_items",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Prefer", "value": "return=representation" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.__prepRows) }}",
+        "options": {}
+      },
+      "id": "c9-05-insert",
+      "name": "Insert Preparation Items",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [920, 300]
+    }
+  ],
+  "connections": {
+    "Manual Trigger": { "main": [[{ "node": "Fetch Existing Preparation Items", "type": "main", "index": 0 }]] },
+    "Fetch Existing Preparation Items": { "main": [[{ "node": "Deduplicate Preparation Items", "type": "main", "index": 0 }]] },
+    "Deduplicate Preparation Items": { "main": [[{ "node": "Insert Preparation Items", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "active": false
+}

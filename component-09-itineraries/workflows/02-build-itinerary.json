@@ -1,0 +1,52 @@
+{
+  "name": "Component 9 - 02 Build Itinerary",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "c9-02-manual",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.SUPABASE_URL }}/rest/v1/bookings",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "status", "value": "eq.Confirmed" },
+            { "name": "select", "value": "id,booking_ref,customer_id,package_id,departure_id,group_trip_id,travel_start_date,travel_end_date,number_of_travellers,outstanding_information,status,customers(id,full_name,email,phone),packages(id,name,duration_days,accommodation_details,included_activities,destinations(id,name,country)),reservations(id,service_required,status,suppliers(id,name,category,services_offered)),itineraries(id)" },
+            { "name": "order", "value": "id.asc" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c9-02-fetch",
+      "name": "Fetch Confirmed Bookings",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "language": "python",
+        "mode": "runOnceForAllItems",
+        "pythonCode": "# See scripts/build_itinerary.py — pasted verbatim into this node.\n# Only stdlib imports: datetime, re\nfrom datetime import date, timedelta\n\ndef parse_date(s):\n    if not s:\n        return None\n    try:\n        return date.fromisoformat(str(s)[:10])\n    except Exception:\n        return None\n\ndef build_days(start, end, accommodation, transport_by_day, activities):\n    days = []\n    if not start or not end or end < start:\n        return days\n    n = (end - start).days + 1\n    for i in range(n):\n        d = start + timedelta(days=i)\n        if i == 0:\n            title = 'Arrival'\n            acts = 'Arrival, hotel check-in and welcome briefing.'\n        elif i == n - 1:\n            title = 'Departure'\n            acts = 'Check-out and departure transfer.'\n        else:\n            title = 'Day %d' % (i + 1)\n            acts = activities or 'Free day / activity per package programme.'\n        days.append({\n            'day_number': i + 1,\n            'day_date': d.isoformat(),\n            'title': title,\n            'activities': acts,\n            'accommodation': accommodation,\n            'transport_notes': transport_by_day.get(i + 1)\n        })\n    return days\n\ndef prep_items(booking, reservations):\n    items = []\n    cust = booking.get('customers') or {}\n    if not cust.get('email'):\n        items.append({'item_type': 'Other', 'description': 'Customer email missing - unable to send itinerary.'})\n    if not cust.get('phone'):\n        items.append({'item_type': 'Other', 'description': 'Customer phone missing.'})\n    if booking.get('outstanding_information'):\n        items.append({'item_type': 'Incomplete Travel Instructions', 'description': str(booking['outstanding_information'])})\n    for r in reservations or []:\n        if r.get('status') in ('Not Requested', 'Requested', 'Awaiting Confirmation', 'Rejected'):\n            sup = (r.get('suppliers') or {}).get('name') or 'Supplier'\n            items.append({\n                'item_type': 'Unconfirmed Reservation',\n                'description': '%s with %s is %s.' % (r.get('service_required', 'Service'), sup, r.get('status'))\n            })\n    return items\n\ndef reservation_transport(reservations):\n    by_day = {}\n    parts = []\n    for r in reservations or []:\n        cat = ((r.get('suppliers') or {}).get('category') or '')\n        svc = (r.get('service_required') or '').lower()\n        sup = (r.get('suppliers') or {}).get('name') or ''\n        if cat == 'Transport' or 'transfer' in svc or 'pickup' in svc:\n            by_day[1] = (by_day.get(1) or '') + ('; ' if by_day.get(1) else '') + (svc + ' via ' + sup)\n            parts.append(svc + ' via ' + sup)\n    return by_day, '; '.join(parts) if parts else None\n\ndef tour_guide(reservations):\n    for r in reservations or []:\n        if ((r.get('suppliers') or {}).get('category') or '') == 'Tour Guide':\n            return r.get('suppliers', {}).get('id'), r.get('suppliers', {}).get('name')\n    return None, None\n\nout = []\nfor item in items:\n    b = item.json\n    if not b or not b.get('id'):\n        continue\n    if isinstance(b.get('itineraries'), list) and len(b.get('itineraries')) > 0:\n        continue\n    start = parse_date(b.get('travel_start_date'))\n    end = parse_date(b.get('travel_end_date'))\n    if not start:\n        continue\n    pkg = b.get('packages') or {}\n    dest = pkg.get('destinations') or {}\n    accommodation = pkg.get('accommodation_details') or None\n    activities = pkg.get('included_activities') or None\n    transport_by_day, transport_text = reservation_transport(b.get('reservations'))\n    guide_id, guide_name = tour_guide(b.get('reservations'))\n    days = build_days(start, end, accommodation, transport_by_day, activities)\n    instructions = 'Carry a valid passport. Confirm all reservations before departure.'\n    out.append({\n        'json': {\n            'booking_id': b['id'],\n            'booking_ref': b.get('booking_ref'),\n            'group_trip_id': b.get('group_trip_id'),\n            'destination_id': dest.get('id'),\n            'travel_start_date': start.isoformat(),\n            'travel_end_date': (end.isoformat() if end else None),\n            'accommodation': accommodation,\n            'transport_information': transport_text,\n            'tour_guide_supplier_id': guide_id,\n            'tour_guide_details': ('Guide: ' + guide_name) if guide_name else None,\n            'important_instructions': instructions,\n            'version': 1,\n            'days': days,\n            'preparation_items': prep_items(b, b.get('reservations')),\n            'customer_email': ((b.get('customers') or {}).get('email')),\n            'customer_name': ((b.get('customers') or {}).get('full_name'))\n        }\n    })\nreturn out\n"
+      },
+      "id": "c9-02-build",
+      "name": "Build Itinerary (Python)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [680, 300]
+    }
+  ],
+  "connections": {
+    "Manual Trigger": { "main": [[{ "node": "Fetch Confirmed Bookings", "type": "main", "index": 0 }]] },
+    "Fetch Confirmed Bookings": { "main": [[{ "node": "Build Itinerary (Python)", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "active": false
+}

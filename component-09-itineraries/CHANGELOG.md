@@ -1,0 +1,2 @@
+- `database/component_9_seed.sql` — Added simulated demo bookings (A, B, and C) to test itinerary generation without modifying the existing `seed.sql` data.
+- `database/component_9_verify.sql` — Added a read-only verification script to check for orphaned records, duplicates, and day-count sanity.
