@@ -44,11 +44,13 @@ Component 11 reacts to changes in the TravelMate database and sends the right em
 
 ## 2. What is in this folder
 
+Workflows 02 and 03 belong to Component 8 and are stored in the `component-08-suppliers-reservations` folder, together with the staff portal details. They are listed here because they follow the same Component 11 messaging rules.
+
 | File | Purpose | Trigger |
 | --- | --- | --- |
 | `TravelMate - 01 New Enquiry.json` | Customer acknowledgement + staff alert | Webhook `enquiries` INSERT → `/webhook/travelmate-new-enquiry` |
-| `TravelMate - 02 Reservation Updates.json` | Requested: email to the responsible staff member + staff alert. Confirmed: internal update with confirmation reference | Webhook `reservations` INSERT, UPDATE → `/webhook/travelmate-reservation` |
-| `TravelMate - 03 Supplier Follow-Up.json` | Daily digest of reservations still Requested or Awaiting Confirmation | Schedule, daily 09:00 Africa/Lagos |
+| `TravelMate - 02 Reservation Updates.json` (in `component-08-suppliers-reservations`) | Requested: email to the responsible staff member + staff alert. Confirmed: internal update with confirmation reference | Webhook `reservations` INSERT, UPDATE → `/webhook/travelmate-reservation` |
+| `TravelMate - 03 Supplier Follow-Up.json` (in `component-08-suppliers-reservations`) | Daily digest of reservations still Requested or Awaiting Confirmation | Schedule, daily 09:00 Africa/Lagos |
 | `TravelMate - 04 Payment Updates.json` | Customer email + staff alert for Awaiting Verification, Partially Paid, Fully Paid, Refunded | Webhook `payments` INSERT, UPDATE → `/webhook/travelmate-payment` |
 | `TravelMate - 05 Payment Reminders.json` | Customer reminders for unpaid balances + staff digest (3-day skip) | Schedule, daily 09:00 Africa/Lagos |
 | `TravelMate - 06 Booking Created.json` | Booking confirmation email + staff alert | Webhook `bookings` INSERT → `/webhook/travelmate-booking` |
