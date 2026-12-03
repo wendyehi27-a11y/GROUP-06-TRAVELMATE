@@ -1,5 +1,9 @@
 # TravelMate public website
 
+## Live website
+
+[Open the public TravelMate website](https://rococo-marshmallow-3d6fb4.netlify.app/).
+
 Component 1 of the Group 06 capstone. This responsive website introduces TravelMate, lets visitors browse the seeded destinations and sample package catalogue, and collects travel enquiries.
 
 ## Run the website

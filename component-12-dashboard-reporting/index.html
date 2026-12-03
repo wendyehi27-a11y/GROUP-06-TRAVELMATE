@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f7f5ef"><title>TravelMate | Admin dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <section class="login-wrap" id="login-wrap">
+    <form class="login-card" id="login-form"><div class="brand-mark">✳</div><p class="eyebrow">TRAVELMATE · STAFF WORKSPACE</p><h1>Welcome back.</h1><p class="muted">Sign in to view the management dashboard.</p>
+      <label>Email<input name="email" type="email" autocomplete="username" required placeholder="staff@travelmate.example"></label>
+      <label>Password<input name="password" type="password" autocomplete="current-password" required placeholder="Your staff password"></label>
+      <button class="primary wide">Sign in <span>↗</span></button><p class="feedback" id="login-error" role="status"></p>
+    </form>
+  </section>
+  <div class="app" id="app" hidden>
+    <aside class="sidebar"><a class="brand" href="#overview"><span class="brand-mark">✳</span> travelmate<span class="period">.</span></a><p class="side-label">WORKSPACE</p>
+      <nav id="nav"><button class="nav-item active" data-page="overview">◫ <span>Overview</span></button><button class="nav-item" data-page="enquiries">◎ <span>Enquiries</span></button><button class="nav-item" data-page="bookings">▣ <span>Bookings</span></button><button class="nav-item" data-page="payments">₦ <span>Payments</span></button><button class="nav-item" data-page="suppliers">◇ <span>Suppliers</span></button><button class="nav-item" data-page="operations">✳ <span>Operations</span></button><button class="nav-item" data-page="customers">♙ <span>Customers</span></button><button class="nav-item" data-page="communications">↗ <span>Communications</span></button><button class="nav-item" data-page="reports">▤ <span>Reports</span></button></nav>
+      <div class="side-bottom"><div class="user-badge"><span class="avatar">TM</span><span><b id="staff-email">Staff</b><small>Signed in</small></span></div><button class="signout" id="signout">Sign out</button></div>
+    </aside>
+    <main class="main"><header class="topbar"><div><span class="crumb">TRAVELMATE / ADMIN</span><h1 id="page-title">Overview</h1></div><div class="top-actions"><span class="live"><i></i> Live database</span><button class="icon-btn" id="refresh" title="Refresh">↻</button></div></header>
+      <div class="notice" id="notice" role="status"></div><section id="page-content" aria-live="polite"></section>
+      <footer>TravelMate management · All amounts in NGN · Times shown in Africa/Lagos</footer>
+    </main>
+  </div>
+  <script src="config.local.js"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="app.js"></script>
+</body></html>
