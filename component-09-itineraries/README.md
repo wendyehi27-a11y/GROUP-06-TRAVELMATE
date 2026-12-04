@@ -1,251 +1,314 @@
-# TravelMate — Component 9: Travel Itinerary Management
+ # TravelMate — Component 9: Travel Itinerary Management
 
-Automated itinerary generation for confirmed TravelMate bookings. Given a
-confirmed booking, Component 9 creates a single itinerary record, its daily
-plan, and a checklist of outstanding preparation tasks — all via n8n and
-Supabase.
+Automated itinerary generation for confirmed TravelMate bookings. Component 9 uses **n8n, Python and Supabase** to generate an itinerary, its daily travel plan, and a checklist of outstanding preparation tasks.
 
-- **Course:** Group 06 capstone
-- **Group:** 06 — TravelMate
-- **Component:** 9 of 12 — Travel Itinerary Management
-- **Component owner:** <Ani Ugwumsinachi>
+| Project information | Details |
+|---|---|
+| Course | Group 06 Capstone |
+| Project | TravelMate |
+| Component | 9 of 12 |
+| Component name | Travel Itinerary Management |
+| Component owner | Ani Ugwumsinachi |
 
 ---
 
-## Table of contents
+## Table of Contents
 
 1. [Overview](#overview)
-2. [Key features](#key-features)
-3. [Architecture overview](#architecture-overview)
-4. [Tools and technologies](#tools-and-technologies)
-5. [Folder structure](#folder-structure)
+2. [Key Features](#key-features)
+3. [Architecture Overview](#architecture-overview)
+4. [Technologies Used](#technologies-used)
+5. [Project Structure](#project-structure)
 6. [Prerequisites](#prerequisites)
-7. [Installation and setup](#installation-and-setup)
-8. [Supabase configuration](#supabase-configuration)
-9. [n8n workflow import](#n8n-workflow-import)
-10. [Python task runner](#python-task-runner)
-11. [Environment variables](#environment-variables)
-12. [How to run](#how-to-run)
-13. [How to test](#how-to-test)
-14. [Verification](#verification)
-15. [Expected outputs](#expected-outputs)
-16. [Troubleshooting](#troubleshooting)
-17. [Security considerations](#security-considerations)
-18. [Future improvements](#future-improvements)
+7. [Environment Configuration](#environment-configuration)
+8. [Supabase Configuration](#supabase-configuration)
+9. [Importing the n8n Workflows](#importing-the-n8n-workflows)
+10. [Python Task Runner](#python-task-runner)
+11. [Running the Workflows](#running-the-workflows)
+12. [Testing and Verification](#testing-and-verification)
+13. [Expected Outputs](#expected-outputs)
+14. [Troubleshooting](#troubleshooting)
+15. [Security Considerations](#security-considerations)
+16. [Future Improvements](#future-improvements)
 
 ---
 
-## Overview
+## 1. Overview
 
-Component 9 listens for confirmed bookings and, for each one, builds:
+Component 9 is responsible for generating and managing travel itineraries for confirmed bookings.
 
-1. **Itinerary** — one row per booking (`itineraries.booking_id` is UNIQUE).
-2. **Days** — one row per travel day (`itinerary_days`), day 1 = Arrival,
-   last day = Departure.
-3. **Preparation items** — outstanding documents, unconfirmed reservations,
-   incomplete travel instructions (`preparation_items`).
+For each eligible booking, the component creates:
 
-It does not sell, price, reserve, or pay. It consumes the output of
-Components 6 (bookings), 7 (payments) and 8 (reservations) and produces the
-artefacts the customer and operations team need before departure.
+1. **Itinerary:** One itinerary record per booking. The `booking_id` is unique.
+2. **Itinerary Days:** A daily travel plan, with Day 1 representing arrival and the final day representing departure.
+3. **Preparation Items:** A checklist of outstanding documents, unconfirmed reservations and incomplete travel instructions.
 
-## Key features
+The component consumes booking and reservation information produced by other TravelMate components and organizes it into a structured itinerary.
 
-- **Idempotent** — re-running the same confirmed bookings produces no
-  duplicates. Uses the UNIQUE constraint on `itineraries.booking_id` via
-  PostgREST `merge-duplicates`, and `ignore-duplicates` on `itinerary_days`.
-- **Handles missing relations** — bookings without a package, destination,
-  or reservations still get a valid itinerary.
-- **Derives transport and guide info** from `reservations` + `suppliers`.
-- **Preparation checklist** with the exact `item_type` values enforced by
-  the schema: `Missing Registration Information`, `Outstanding Documents`,
-  `Unconfirmed Reservation`, `Incomplete Travel Instructions`, `Other`.
-- **No secrets in code** — every HTTP node reads `$env.SUPABASE_URL` and a
-  header-auth credential held only in n8n.
-- **Safe seed data** — `database/component_9_seed.sql` is simulated-only
-  and safe to re-run (sentinel-guarded).
-- **Read-only verification** — `database/component_9_verify.sql` proves the
-  workflows worked (orphans, coverage, duplicates, day-count).
+It does not handle payments, bookings, pricing or reservations.
 
-## Architecture overview
- ```text
-  Manual trigger
-     │
-     ▼
-  WF1 Fetch confirmed bookings ──► WF2 Build itinerary (Python)
-                                     │
-                          ┌──────────┼─────────────┐
-                          ▼          ▼             ▼
-                     WF3 Upsert   WF4 Insert   WF5 Insert
-                     itinerary    days         prep items
-                          │          │             │
-                          ▼          ▼             ▼
-                   itineraries  itinerary_days  preparation_items
-  ```
+## 2. Key Features
 
-  Full architecture and sequence diagrams live in
-  [`docs/architecture.md`](docs/architecture.md). GitHub renders the Mermaid
-  blocks automatically on that page.
+- **Automated itinerary generation:** Creates itinerary records and associated travel information.
+- **Duplicate prevention:** Uses database uniqueness constraints and PostgREST preferences to prevent duplicate itinerary and day records during repeated executions.
+- **Missing relationship handling:** Supports bookings without an associated package, destination or reservation.
+- **Transport and guide information:** Derives relevant information from reservations and supplier records.
+- **Preparation checklist:** Tracks outstanding requirements using the supported item types:
+  - Missing Registration Information
+  - Outstanding Documents
+  - Unconfirmed Reservation
+  - Incomplete Travel Instructions
+  - Other
+- **Secure credential handling:** Keeps Supabase service-role credentials in n8n's credential store rather than embedding them in workflow code.
+- **Database verification:** Includes SQL scripts for generating simulated test data and checking workflow results.
 
-  ## Tools and technologies
+## 3. Architecture Overview
 
-| Tool | Purpose |
-|---|---|
-| n8n | Workflow orchestration, HTTP to Supabase, Python Code node |
-| Supabase | PostgreSQL + PostgREST (REST API) + Auth |
-| Python (native n8n runner) | Itinerary and prep-item generation — stdlib only |
-| Docker | Local n8n + runner containers |
-| PostgREST `Prefer` headers | Idempotent upsert / ignore-duplicates |
-
-## Folder structure
+The component uses a sequence of n8n workflows to retrieve bookings, process itinerary information and save the results to Supabase.
 
 ```text
-component-9-travel-itinerary-management/
-├── .env.example
-├── .gitignore
-├── CHANGELOG.md
-├── LICENSE
+             Manual Trigger
+                   |
+                   v
+        WF1: Fetch Confirmed Bookings
+                   |
+                   v
+        WF2: Build Itinerary (Python)
+                   |
+          +--------+---------+
+          |        |         |
+          v        v         v
+        WF3      WF4       WF5
+      Create    Create    Create
+     Itinerary   Days    Prep Items
+          |        |         |
+          v        v         v
+      itineraries itinerary_days preparation_items
+```
+
+The detailed architecture and workflow sequence are documented in [`docs/architecture.md`](docs/architecture.md).
+
+## 4. Technologies Used
+
+| Technology | Purpose |
+|---|---|
+| n8n | Workflow automation and orchestration |
+| Supabase | PostgreSQL database and REST API |
+| Python | Itinerary and preparation-item generation |
+| Docker | Running n8n and its external task runner |
+| PostgREST | Database operations through HTTP requests |
+
+The Python implementation uses the standard library and does not require third-party Python packages.
+
+## 5. Project Structure
+
+The component is organized into database scripts, documentation, Python scripts and n8n workflow exports.
+
+```text
+component-09-itineraries/
+│
 ├── README.md
-├── workflows/
-│   ├── 01-get-confirmed-bookings.json
-│   ├── 02-build-itinerary.json
-│   ├── 03-create-itinerary.json
-│   ├── 04-create-itinerary-days.json
-│   └── 05-create-preparation-items.json
-├── scripts/
-│   ├── build_itinerary.py
-│   └── validate_setup.py
+├── CHANGELOG.md
+├── .gitignore
+│
 ├── database/
 │   ├── component_9_seed.sql
 │   └── component_9_verify.sql
-└── docs/
-    ├── architecture.md
-    ├── workflow-documentation.md
-    ├── database-documentation.md
-    ├── setup-and-configuration.md
-    └── testing-and-troubleshooting.md
+│
+├── docs/
+│   ├── architecture.md
+│   ├── database-documentation.md
+│   ├── setup-and-configuration.md
+│   ├── testing-and-troubleshooting.md
+│   └── workflow-documentation.md
+│
+├── scripts/
+│   ├── build_itinerary.py
+│   └── validate_setup.py
+│
+└── workflows/
+    ├── 01-get-confirmed-bookings.json
+    ├── 02-build-itinerary.json
+    ├── 03-create-itinerary.json
+    ├── 04-create-itinerary-days.json
+    └── 05-create-preparation-items.json
+```
 
-## Prerequisites
+## 6. Prerequisites
 
-Before you begin, ensure you have the following ready:
+Before setting up Component 9, ensure that you have:
 
-- **A Supabase project** with `schema.sql` and `seed.sql` already applied.
-  *(Optionally, review and run `database/component_9_seed.sql` and `database/component_9_verify.sql` to test).*
-- **n8n v1.60+** with the Python task runner enabled.
-- **Docker Desktop** (or a Docker host) installed on your machine for n8n.
-- **Python 3.10+** (this is bundled in the n8n runner image, so you don't need it on your host machine).
-- **No third-party Python packages** are required. The scripts only use the standard library (`datetime`, `json`, `sys`, `argparse`, `re`, `pathlib`).
+- A configured TravelMate Supabase project with the shared database schema and seed data already applied.
+- Access to the relevant booking, reservation and supplier tables.
+- n8n v1.60 or later.
+- Docker Desktop or another Docker host.
+- An n8n deployment configured to use the external Python task runner.
+- Access to the Supabase project URL and service-role key.
 
-## Installation and setup
+**Note:** Component 9 provides its own additional seed and verification scripts. These are located in the `database/` directory.
 
-Follow these steps to get your environment running locally:
+## 7. Environment Configuration
 
-### 1. Configure Environment Variables
-Copy the template file and fill in your actual Supabase values:
-```bash
-cp .env.example .env
-# Open .env and set your SUPABASE_URL and N8N_RUNNERS_AUTH_TOKEN
-
-## Supabase configuration
-
-1. In Supabase Studio, go to **Project settings** → **API**.
-2. Copy the following values:
-   - **Project URL**: Set this as the `SUPABASE_URL` environment variable.
-   - **service_role key**: Keep this **secret**. It is used only in n8n's header credential.
-3. In n8n, go to **Credentials** → **New** → **Header Auth**:
-   - Name: `Supabase Service Role`
-   - Header name: `Authorization`
-   - Header value: `Bearer <service_role_key>`
-   - Add a second header: `apikey` = `<service_role_key>`
-4. **Never** place the service-role key in `.env` or any committed file.
-
-## n8n workflow import
-
-For each file under the `workflows/` folder:
-1. In n8n, click **Workflows** → **Import from File**.
-2. Select the JSON file (e.g., `01-get-confirmed-bookings.json`).
-3. Open every **HTTP Request** node and select the `Supabase Service Role` credential.
-4. Confirm the URL shows `{{$env.SUPABASE_URL}}` (not a literal URL).
-5. Save the workflow.
-
-## Python task runner
-
-The runner is enabled by setting `N8N_RUNNERS_ENABLED=true` and `N8N_RUNNERS_MODE=external` in your `docker-compose.yml` file.
-
-The canonical Python implementation is [`scripts/build_itinerary.py`](scripts/build_itinerary.py). The Code node in `02-build-itinerary.json` uses this exact script.
-
-## Environment variables
+Configure the required environment variables in the Docker Compose configuration used by your n8n deployment.
 
 | Variable | Required | Purpose |
 |---|---|---|
-| `SUPABASE_URL` | Yes | Base URL used by every HTTP node |
-| `N8N_RUNNERS_ENABLED` | Yes | Enables the Python Code node |
-| `N8N_RUNNERS_AUTH_TOKEN` | Yes | Authenticates the runner (must be the same value in both services) |
-| `GENERIC_TIMEZONE` | Recommended | `Africa/Lagos` |
+| `SUPABASE_URL` | Yes | Supabase project URL used by the HTTP Request nodes |
+| `N8N_RUNNERS_ENABLED` | Yes | Enables task runners |
+| `N8N_RUNNERS_MODE` | Yes | Sets the runner mode to `external` |
+| `N8N_RUNNERS_AUTH_TOKEN` | Yes | Authenticates communication with the external runner |
+| `GENERIC_TIMEZONE` | Recommended | Sets the workflow timezone, e.g. `Africa/Lagos` |
 
-## How to run
+Ensure that `N8N_RUNNERS_AUTH_TOKEN` has the same value in the n8n and runner service configurations.
 
-1. Run `database/component_9_seed.sql` in Supabase Studio (after reviewing it).
-2. In n8n, execute the workflows in this order:
-   ```text
-   WF1 (inspect summary)
-   WF2 → WF3 → WF4
-        → WF5
+Do not commit actual credentials or secret values to the repository.
 
-After the run, inspect Supabase using this SQL query:
-    select i.id, i.booking_id,
-       (select count(*) from itinerary_days d where d.itinerary_id = i.id) as days,
-       (select count(*) from preparation_items p where p.booking_id = i.booking_id) as prep
-  from itineraries i order by i.id desc;
+## 8. Supabase Configuration
 
+### Step 1: Obtain your Supabase project URL
 
-### 13. How to test
-```markdown
-## How to test
+1. Open Supabase Studio.
+2. Navigate to **Project Settings → API**.
+3. Copy the Project URL.
+4. Configure it as `SUPABASE_URL` in your n8n environment.
 
-[`docs/testing-and-troubleshooting.md`](docs/testing-and-troubleshooting.md) contains eight explicit test cases (TC-01 to TC-08). These cover new bookings, missing packages, unconfirmed reservations, and duplicate prevention.
+### Step 2: Configure the service-role credential
 
-## Verification
+In n8n:
 
-> **Note on Database Changes:** Component 9 does not alter the core database schema. Instead, it adds two new, safe SQL scripts: a seed file to generate test data (`database/component_9_seed.sql`) and a read-only verification file (`database/component_9_verify.sql`).
+1. Navigate to **Credentials**.
+2. Select **New Credential**.
+3. Choose **Header Auth**.
+4. Create a credential named `Supabase Service Role`.
+5. Configure the required authorization headers:
 
-Run `database/component_9_verify.sql` in Supabase Studio:
-1. **Before** running the workflows, record the `to_build` count.
-2. Run Workflows 2 → 3 → 4 → 5.
-3. **After** the workflows, re-run the script. The `to_build` count should decrease. All orphan and duplicate counts must be 0.
+| Header | Value |
+|---|---|
+| `Authorization` | `Bearer <service_role_key>` |
+| `apikey` | `<service_role_key>` |
 
+Replace the placeholders with the actual service-role key.
 
-## Expected outputs
+**Security:** Never place the service-role key in a committed file, workflow export or public repository.
 
-After a clean run over the three demo bookings created by `component_9_seed.sql`:
+## 9. Importing the n8n Workflows
 
-| Booking | Itineraries | Days | Prep items |
-|---|---|---|---|
-| A (no package) | 1 | 4 | 1 |
-| B (Cape Town, 2 reservations) | 1 | 7 | 3 |
-| C (Zanzibar, clean) | 1 | 6 | 1 |
+The component contains five exported n8n workflows.
+
+To import them:
+
+1. Open your n8n instance.
+2. Navigate to **Workflows**.
+3. Select **Import from File**.
+4. Import the JSON files from the `workflows/` directory.
+5. Open each HTTP Request node and select the `Supabase Service Role` credential.
+6. Confirm that the Supabase URL references `{{$env.SUPABASE_URL}}`.
+7. Save each workflow.
+
+Import all five workflows before running the component.
+
+## 10. Python Task Runner
+
+Component 9 uses Python for itinerary generation.
+
+The main implementation is:
+
+` scripts/build_itinerary.py `
+
+The Python Code node in `02-build-itinerary.json` uses the same itinerary-building logic.
+
+The external Python task runner must be enabled in the Docker Compose configuration:
+
+```yaml
+N8N_RUNNERS_ENABLED: "true"
+N8N_RUNNERS_MODE: "external"
+```
+
+The runner authentication token must also be configured consistently in both services.
+
+No additional Python packages are required.
+
+## 11. Running the Workflows
+
+After configuring Supabase, n8n credentials and the Python task runner, execute the workflows in the following order:
+
+| Order | Workflow | Responsibility |
+|---|---|---|
+| 1 | WF1 – Get Confirmed Bookings | Retrieves confirmed bookings |
+| 2 | WF2 – Build Itinerary | Processes booking information using Python |
+| 3 | WF3 – Create Itinerary | Creates the itinerary record |
+| 4 | WF4 – Create Itinerary Days | Creates the daily travel plan |
+| 5 | WF5 – Create Preparation Items | Creates outstanding preparation tasks |
+
+Start by executing WF1 to inspect the confirmed booking data. Continue with the remaining workflows in sequence.
+
+## 12. Testing and Verification
+
+Component 9 includes two SQL scripts:
+
+| File | Purpose |
+|---|---|
+| `component_9_seed.sql` | Creates simulated test data |
+| `component_9_verify.sql` | Checks the results of itinerary generation |
+
+### Testing procedure
+
+1. Open Supabase Studio.
+2. Review and execute `database/component_9_seed.sql`.
+3. Execute `database/component_9_verify.sql` before running the workflows.
+4. Record the initial `to_build` count.
+5. Run workflows WF1 through WF5 in sequence.
+6. Execute the verification script again.
+
+After a successful run, the number of bookings remaining to be processed should decrease. Orphan and duplicate checks should return zero.
+
+For detailed test cases, see [`docs/testing-and-troubleshooting.md`](docs/testing-and-troubleshooting.md).
+
+## 13. Expected Outputs
+
+After a successful run using the three simulated bookings provided by the component seed script, the expected results are:
+
+| Booking | Itineraries | Days | Preparation Items |
+|---|---:|---:|---:|
+| A – No package | 1 | 4 | 1 |
+| B – Cape Town | 1 | 7 | 3 |
+| C – Zanzibar | 1 | 6 | 1 |
 | **Total** | **3** | **17** | **5** |
 
-## Troubleshooting
+These figures represent the expected results for the supplied simulated test data.
 
-| Error | Fix |
+## 14. Troubleshooting
+
+| Issue | Possible solution |
 |---|---|
-| `401 Unauthorized` | Header credential missing `apikey` or `Authorization`; re-add both |
-| `409 duplicate key` on `/itineraries` | `Prefer: resolution=merge-duplicates` header not applied |
-| `409 duplicate key` on `/itinerary_days` | `Prefer: resolution=ignore-duplicates` not applied |
-| Workflow 3 returns no `id` | `return=representation` missing from the `Prefer` header |
-| Python node: `items is not defined` | Language must be Python (Native), Mode = Run Once for All Items |
+| `401 Unauthorized` | Confirm that both `Authorization` and `apikey` headers are configured correctly. |
+| `409 duplicate key` on `/itineraries` | Check the `resolution=merge-duplicates` preference header. |
+| `409 duplicate key` on `/itinerary_days` | Check the `resolution=ignore-duplicates` preference header. |
+| Workflow 3 returns no `id` | Confirm that `return=representation` is included in the `Prefer` header. |
+| Python node reports `items is not defined` | Confirm that the Code node uses Python (Native) and Run Once for All Items. |
+| Python runner connection fails | Check the external runner configuration and matching authentication tokens. |
 
-## Security considerations
+For additional troubleshooting information, see [`docs/testing-and-troubleshooting.md`](docs/testing-and-troubleshooting.md).
 
-- **Service-role key** lives only in n8n's credential store. Never in the repo.
-- **No secrets committed** — `.env` is gitignored.
-- **RLS** protects all three target tables.
-- **Seed scripts are simulated-data only** and idempotent.
+## 15. Security Considerations
 
-## Future improvements
+- Supabase service-role credentials must remain in n8n's credential store.
+- Never commit `.env` files or actual authentication tokens.
+- Keep sensitive configuration out of workflow exports.
+- Use simulated data for component testing.
+- Review database permissions and Row Level Security policies as part of the shared TravelMate database configuration.
 
-- Add an **Execute Workflow** chain so WF1 → WF5 runs in one click.
-- Add a **Supabase database webhook** → n8n trigger on `bookings.status = 'Confirmed'` so itineraries are generated automatically.
-- Add a **preparation items UPDATE workflow** that marks items resolved when a reservation is confirmed.
-- Add **row-level uniqueness** on `preparation_items` as a schema migration.
+## 16. Future Improvements
+
+Potential improvements to Component 9 include:
+
+- Creating an Execute Workflow chain to run WF1 through WF5 automatically.
+- Introducing a Supabase database webhook to trigger itinerary generation when a booking becomes confirmed.
+- Adding a preparation-item update workflow to mark tasks as resolved when outstanding requirements are completed.
+- Introducing additional uniqueness constraints for preparation items to strengthen duplicate prevention.
+
+---
+
+**TravelMate – Group 06 Capstone Project**
+
+Component 9: Travel Itinerary Management
