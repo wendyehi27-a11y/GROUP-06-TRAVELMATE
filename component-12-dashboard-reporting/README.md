@@ -1,20 +1,156 @@
 # Component 12 — Admin Dashboard and Reporting
 
-## Live dashboard
+- **Component:** 12 — Administrative Dashboard and Reporting System
+- **Live dashboard:** [Open the TravelMate staff sign-in page](https://playful-torte-ac9176.netlify.app/)
+- **Database:** Component 3 shared Supabase project
+- **Status:** Public dashboard deployed; staff authentication and authorized database access are required to view live records
+- **Access model:** Supabase Auth + the shared database's Row Level Security (RLS)
 
-[Open the public dashboard sign-in page](https://playful-torte-ac9176.netlify.app/). Staff must sign in with their Supabase Auth account to view data.
+Component 12 gives authorized TravelMate staff one place to review enquiries, bookings, payment records, supplier reservations, trip readiness, customer activity and reports. It reads the shared database and does not make changes to operational records.
 
-Read-only staff dashboard built with the TravelMate project’s existing HTML, CSS and JavaScript stack. It signs staff into Supabase and reads the shared dashboard views, operational views and C8/C11 tables. It never calls the Supabase database-webhook URLs or writes payment, booking, reservation or communication data.
+> The dashboard code does not contain a staff password or Supabase service-role key. The public URL exposes the sign-in page; access to records depends on Supabase Auth and the project's RLS policies.
 
-## Run locally
+---
 
-Open `index.html` in a browser with internet access. Supabase JS is loaded from jsDelivr. The local `config.local.js` file supplies the Supabase project URL and publishable key; it is ignored by Git. Staff sign in with their Supabase Auth account. Do not put a password or service-role key in this folder.
+## Contents
 
-## Included views
+1. [What the dashboard covers](#1-what-the-dashboard-covers)
+2. [How it works](#2-how-it-works)
+3. [Pages and data sources](#3-pages-and-data-sources)
+4. [Reports and exports](#4-reports-and-exports)
+5. [Run it locally](#5-run-it-locally)
+6. [Staff sign-in and permissions](#6-staff-sign-in-and-permissions)
+7. [Data boundaries and known gaps](#7-data-boundaries-and-known-gaps)
+8. [Files](#8-files)
+9. [Troubleshooting](#9-troubleshooting)
 
-- Overview cards for enquiries, bookings, suppliers, operations and customers.
-- Enquiry follow-up, bookings-not-ready, upcoming trips and supplier reservation lists.
-- Read-only payments, communications and customer lists.
-- Eight CSV-exportable reports: enquiries, bookings, destinations, packages, supplier reservations, customer activity, travel operations and payment summaries.
+---
 
-Times are displayed in Africa/Lagos time. Payment actions are not part of this read-only first pass; use the Component 7 contract when adding those through an approved protected integration.
+## 1. What the dashboard covers
+
+| Dashboard area | What staff can review |
+|---|---|
+| Overview | Enquiry and booking totals, upcoming trips, customer counts, itinerary gaps, outstanding requirements and reservations waiting for a supplier |
+| Enquiries | Recent enquiry records and follow-ups due |
+| Bookings | Booking references, customers, packages, travel dates, traveller counts, amounts and status |
+| Payment records | Expected amount, amount recorded, balance and payment status; records only, no money is processed |
+| Suppliers and reservations | Active supplier totals and reservation confirmation status |
+| Travel operations | Upcoming trips, incomplete itineraries and bookings that still need information, payment or supplier confirmation |
+| Customers | Customer records stored in the shared database |
+| Communications | Workflow messages recorded in `communication_log` |
+| Reports | Eight report views with CSV download |
+
+The interface formats money as NGN and dates in the Africa/Lagos time zone.
+
+## 2. How it works
+
+```mermaid
+flowchart LR
+  Staff[TravelMate staff] -->|email and password| Auth[Supabase Auth]
+  Browser[Component 12 dashboard] -->|publishable key| Auth
+  Browser -->|authenticated read requests| RLS[Supabase RLS policies]
+  RLS --> DB[(Component 3 shared database)]
+  DB --> Views[Dashboard and reporting views]
+  Views --> Browser
+```
+
+1. A staff member signs in with a Supabase Auth account.
+2. The browser uses the Supabase project URL and publishable key to create an authenticated session.
+3. Dashboard queries use that session and the permissions granted by Supabase RLS.
+4. The dashboard displays database views and records. It does not call the n8n database-webhook URLs.
+
+The publishable key is intended for browser use. It does not grant admin access by itself. Never replace it with a service-role key.
+
+**Current schema security caveat:** Component 3's checked-in `schema.sql` section 17 creates a `FOR ALL` policy for the `authenticated` role on every table and grants that role all table privileges. The same section says this should be replaced with a staff-table check before going live. The dashboard UI has no write actions, but the database policy is broader than this UI: any authenticated account may have full table access under that schema. Component 3 should restrict access to active staff and grant only the operations each component needs before treating this as production-safe. Confirm the deployed project's actual policies with the database owner.
+
+## 3. Pages and data sources
+
+The dashboard uses the Component 3 schema and views documented in [`component-03-central-database/README.md`](../component-03-central-database/README.md).
+
+| Page / feature | Database objects read |
+|---|---|
+| Overview metrics | `v_dashboard_enquiries`, `v_dashboard_bookings`, `v_dashboard_suppliers`, `v_dashboard_operations`, `v_dashboard_customers` |
+| Enquiry follow-up | `v_enquiries_needing_followup`, `enquiries`, related `customers` |
+| Bookings not ready | `v_bookings_not_ready`, `bookings`, related `customers` and `packages` |
+| Upcoming trips | `v_upcoming_trips` |
+| Payments | `v_booking_payment_summary` |
+| Supplier reservations | `v_reservations_awaiting_confirmation`, `reservations`, `suppliers` |
+| Customer activity | `customers`, related `communication_log` |
+| Communications | `communication_log` |
+| Catalogue reports | `destinations`, `packages`, related `bookings` |
+
+The views are defined in Component 3's `schema.sql`. They centralize counts and operational rules so the dashboard does not invent its own status calculations.
+
+## 4. Reports and exports
+
+The Reports page provides these CSV-exportable reports:
+
+1. Travel enquiries
+2. Bookings
+3. Destinations
+4. Travel packages
+5. Supplier reservations
+6. Customer activity
+7. Travel operations
+8. Payment record summary
+
+CSV files are generated in the browser from the rows loaded for the selected report. The dashboard does not write exported files back to Supabase.
+
+## 5. Run it locally
+
+1. Download or clone the repository and open `component-12-dashboard-reporting/`.
+2. Create a local `config.local.js` beside `index.html`:
+
+   ```js
+   window.TRAVELMATE_DASHBOARD_CONFIG = {
+     supabaseUrl: 'https://YOUR_PROJECT.supabase.co',
+     publishableKey: 'YOUR_SUPABASE_PUBLISHABLE_KEY'
+   };
+   ```
+
+3. Open `index.html` in a browser with internet access. Supabase JS and the fonts are loaded from their CDNs.
+4. Sign in with a Supabase Auth user for the same project.
+
+`config.local.js` is ignored by Git. Do not add passwords, tokens or a service-role key to the repository. The deployed site has its own runtime configuration; the local file is not committed.
+
+## 6. Staff sign-in and permissions
+
+Dashboard login uses Supabase Auth's email-and-password sign-in. A row in Component 3's `staff` table is staff information for assignments; by itself, it is not a Supabase Auth account and cannot log anyone in.
+
+For a staff member to view dashboard data, the project owner must ensure that:
+
+- the email exists and is enabled in Supabase Auth for the same project URL configured in the dashboard;
+- the staff member has a valid password and any required email confirmation is complete; and
+- RLS policies grant that authenticated staff account read access to the required views and underlying tables.
+
+If login says the credentials are invalid, the project owner should confirm the account and reset its password. If login succeeds but a page reports a permission or query error, the project owner should inspect the relevant RLS policy, view access and underlying table grants.
+
+## 7. Data boundaries and known gaps
+
+- **Read-only dashboard UI:** The dashboard does not record, verify, update or refund payments. Those actions need a separately approved, protected integration matching Component 7's contract. This UI limitation does not make the underlying database read-only; see the current schema security caveat above.
+- **Component 2 demo data:** Component 2 reports that its customer and group records currently come from a browser-based demo store. Those records are not automatically available to Component 12 through Supabase. Its package and departure records use the shared database. Customer and group reporting requires those application records to be synchronized into the shared schema.
+- **Schema is authoritative:** Component 2's application-level field names are not proof that matching database columns exist. Use Component 3's schema and the actual deployed project as the source of truth.
+- **No real payments:** Payment amounts shown are records from the shared database; this interface does not charge cards or transfer money.
+- **External assets:** Google Fonts and Supabase JS are loaded from external CDNs, so an internet connection is required.
+
+## 8. Files
+
+| File | Purpose |
+|---|---|
+| `index.html` | Sign-in screen and dashboard page structure |
+| `styles.css` | Responsive layout and visual styles |
+| `app.js` | Supabase authentication, read queries, page rendering and CSV export |
+| `config.local.js` | Local project URL and publishable key; ignored by Git |
+| `.gitignore` | Keeps local runtime configuration out of commits |
+
+## 9. Troubleshooting
+
+| What you see | Check |
+|---|---|
+| “Dashboard connection config is missing.” | `config.local.js` is present locally and contains the project URL and publishable key. |
+| “Invalid login credentials.” | The email and password are valid Supabase Auth credentials for the configured project. A `staff` table row alone is not enough. |
+| Login succeeds, but a page fails to load | Check RLS policies, grants and the view/table names in the Component 3 schema. |
+| A customer or group record is missing | Confirm that it has been synchronized from Component 2's browser demo store into the shared database. |
+| A report is empty | Confirm that the shared database has sample or live rows for that report and that the signed-in user can read them. |
+
+For schema changes, coordinate with Component 3 and update the dashboard queries and this document together.
