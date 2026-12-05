@@ -1,0 +1,253 @@
+{
+  "name": "TravelMate - C10 AI Support Assistant",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "travelmate-support-ai",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "26f44538-bd11-4709-ba13-76c1ecf8a09e",
+      "name": "Receive New Ticket",
+      "webhookId": "ae3e654e-f2ff-41d2-a706-205748460231"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "tableId": "support_tickets",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "keyValue": "={{ $json.body.record.id }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        224,
+        0
+      ],
+      "id": "1802cd50-c491-4cb2-b518-84779ffaee5d",
+      "name": "Get Ticket",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "supabaseApi": {
+          "id": "QsoW50Xk2Z2CqC1O",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "1af3192b-d7cc-4d96-8f5c-0475e322c45f",
+              "leftValue": "={{ String($json.ai_summary ?? '').trim() }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        448,
+        0
+      ],
+      "id": "4643c657-80f6-4a2d-9cf1-905f38531050",
+      "name": "Already Summarised?"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-3.8-flash",
+          "mode": "list",
+          "cachedResultName": "Gemini 3.8 Flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=You help TravelMate's customer support staff. Read the customer enquiry below and reply with JSON only, no other text, in exactly this shape:\n{\"summary\": \"one sentence of at most 25 words saying what the customer needs\", \"suggested_category\": \"one of: Booking Enquiry, Travel Date Change, Accommodation Issue, Transport Issue, Itinerary Question, Cancellation Request, Travel Documentation, Complaint, General Enquiry\"}\nUse only facts that are in the enquiry. Do not invent names, dates or amounts.\n\nEnquiry: {{ $('Get Ticket').first().json.description }}"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        672,
+        96
+      ],
+      "id": "49f04a91-d2f0-468b-b6fd-009704746146",
+      "name": "Ask Gemini",
+      "retryOnFail": true,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "googlePalmApi": {
+          "id": "oCZDJRYQaq59gjsN",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const ALLOWED = [\n  'Booking Enquiry', 'Travel Date Change', 'Accommodation Issue', 'Transport Issue',\n  'Itinerary Question', 'Cancellation Request', 'Travel Documentation', 'Complaint', 'General Enquiry'\n];\n\nconst ticket = $('Get Ticket').first().json;\nconst ai = $input.first().json || {};\n\n// Join every text part Gemini returned (ignores thoughtSignature and other fields)\nconst parts = (ai.content && ai.content.parts) || [];\nlet raw = parts.map((p) => p.text || '').join(' ').trim();\n\n// Remove ```json fences if the model added them\nraw = raw.replace(/^```(?:json)?/i, '').replace(/```$/, '').trim();\n\nlet parsed = null;\ntry { parsed = JSON.parse(raw); } catch (e) {\n  // Last try: take the first {...} block in the text\n  const m = raw.match(/\\{[\\s\\S]*\\}/);\n  if (m) { try { parsed = JSON.parse(m[0]); } catch (e2) {} }\n}\n\nlet summary, category, ok;\nif (parsed && parsed.summary) {\n  summary = String(parsed.summary).replace(/\\s+/g, ' ').trim().slice(0, 300);\n  category = ALLOWED.includes(parsed.suggested_category) ? parsed.suggested_category : 'General Enquiry';\n  ok = true;\n} else {\n  summary = 'AI could not summarise this enquiry. Please read the description.';\n  category = 'General Enquiry';\n  ok = false;\n}\n\nconst aiSummary = summary + ' Suggested category: ' + category + '.';\n\nreturn [{ json: {\n  ticketId: ticket.id,\n  ticketRef: ticket.ticket_ref,\n  staffCategory: ticket.category,\n  suggestedCategory: category,\n  categoryMatches: category === ticket.category,\n  aiOk: ok,\n  aiSummary\n} }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1040,
+        96
+      ],
+      "id": "e625666d-1bd0-4e27-8fe2-567516741a0b",
+      "name": "Check AI Answer"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "tableId": "support_tickets",
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.ticketId }}"
+            }
+          ]
+        },
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "ai_summary",
+              "fieldValue": "={{ $json.aiSummary }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1248,
+        96
+      ],
+      "id": "17e33db9-7933-4d9a-968f-8b64e23b837a",
+      "name": "Save AI Summary",
+      "retryOnFail": true,
+      "waitBetweenTries": 2009,
+      "credentials": {
+        "supabaseApi": {
+          "id": "QsoW50Xk2Z2CqC1O",
+          "name": "Supabase account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Receive New Ticket": {
+      "main": [
+        [
+          {
+            "node": "Get Ticket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Ticket": {
+      "main": [
+        [
+          {
+            "node": "Already Summarised?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Already Summarised?": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Ask Gemini",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask Gemini": {
+      "main": [
+        [
+          {
+            "node": "Check AI Answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check AI Answer": {
+      "main": [
+        [
+          {
+            "node": "Save AI Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "twv4zW6FOW3JBk81",
+    "timezone": "Africa/Lagos",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveExecutionProgress": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "versionId": "b00913da-35fa-43c9-b6db-e07baa22ed02",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "afeddca4458fc7b92912d5be306a14764ff31092ee90f992a8b6e9e690340f1d"
+  },
+  "nodeGroups": [],
+  "id": "C7fS1NX50hsplNCs",
+  "tags": []
+}
