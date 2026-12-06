@@ -4,7 +4,7 @@
 
 TravelMate is a travel and tourism company offering holiday packages, guided tours, group trips, accommodation and customised travel. This project replaces its separate spreadsheets, emails and messaging apps with one connected platform: a public website, staff admin apps, a shared database, automated customer and staff communication, market research from public travel websites, and management dashboards.
 
-> **Status:** in progress. Sections marked _TBC_ will be completed as components are finalised.
+> **Status (6 December 2026):** most components are built and connected to the shared database; joint testing and demo preparation are in progress. Items marked _TBC_ are still being confirmed.
 
 ---
 
@@ -60,33 +60,36 @@ A working platform made of 12 connected components, all sharing one central data
 
 ```mermaid
 flowchart LR
-  V["Visitors"] --> W["1 · Website"]
-  W -->|enquiry form| N["11 · n8n automations"]
-  N -->|create customer + enquiry| DB[("3 · Central database<br/>Supabase")]
+  V["Visitors"] --> W["1 · Website<br/>(Netlify)"]
+  W -->|enquiry form| E5["5 · Enquiry intake<br/>(n8n)"]
+  E5 -->|create or match customer,<br/>save enquiry| DB[("3 · Central database<br/>Supabase")]
 
-  subgraph Staff["Staff admin apps"]
-    A2["2 · Customers, packages, groups"]
-    A5["5 · Enquiries"]
-    A6["6 · Quotations & bookings"]
-    A7["7 · Payment records"]
-    A8["8 · Suppliers & reservations"]
-    A9["9 · Itineraries"]
-    A10["10 · Support & trip issues"]
+  subgraph Apps["Staff apps (staff login)"]
+    A2["2 · Customers, packages,<br/>groups (Lovable)"]
+    A5["5 · Enquiry dashboard<br/>(Lovable)"]
+    A8["8 · Supplier portal<br/>(Lovable)"]
+    A12["12 · Dashboard & reports<br/>(Netlify)"]
   end
 
-  Staff <-->|staff login| DB
+  subgraph Flows["n8n workflows"]
+    F6["6 · Quotation → booking"]
+    F7["7 · Payment records"]
+    F9["9 · Itinerary builder<br/>(n8n + Python)"]
+    F10["10 · AI support assistant"]
+  end
+
+  Apps <--> DB
+  Flows <--> DB
   S["4 · Scraper"] -->|public travel listings| DB
-  DB -->|database webhooks + schedules| N
+  DB -->|database webhooks<br/>+ daily schedules| N["11 · Automated<br/>communication (n8n)"]
   N -->|email| C["Customers"]
-  N -->|Telegram| T["Staff"]
-  DB --> D["12 · Dashboards & reports"]
+  N -->|email + Telegram| T["Staff"]
 ```
 
 - **One source of truth.** Every component reads from and writes to the same Supabase database, so a customer, booking or supplier record is the same everywhere.
 - **Rules live in the database.** Capacity, payment balances and statuses are calculated by database rules, not by individual apps or by AI.
 - **Automation reacts to data.** Database webhooks and daily schedules trigger n8n workflows, which send emails and staff alerts and log every message.
 
-_TBC: update once every component's connection is confirmed._
 
 ---
 
@@ -94,18 +97,18 @@ _TBC: update once every component's connection is confirmed._
 
 | # | Component | Owner | Tools | Live link | Status |
 |---|---|---|---|---|---|
-| 1 | [Travel website](component-01-website) | _TBC_ | HTML, CSS, JavaScript, Netlify | _TBC_ | _TBC_ |
-| 2 | [Customer, package and group management](component-02-customer-package-management) | Wendy Ehi | Lovable | [travelmate-component-02.lovable.app](https://travelmate-component-02.lovable.app) | _TBC_ |
-| 3 | [Central database](component-03-central-database) | Aminat Ajagbe | Supabase (PostgreSQL) | Private (shared with the team) | ✅ Complete |
-| 4 | [Market research and web scraping](component-04-market-research) | _TBC_ | _TBC_ | _TBC_ | _TBC_ |
-| 5 | [Customer enquiry management](component-05-enquiry-management) | Obite Tega | Lovable, n8n | _TBC_ | _TBC_ |
-| 6 | [Quotations and bookings](component-06-quotation-bookings) | _TBC_ | _TBC_ | _TBC_ | _TBC_ |
-| 7 | [Booking and payment records](component-07-payment-management) | _TBC_ | _TBC_ | _TBC_ | _TBC_ |
-| 8 | [Suppliers and reservations](component-08-suppliers-reservations) | _TBC_ | n8n, _TBC_ | _TBC_ | _TBC_ |
-| 9 | [Travel itineraries](component-09-itineraries) | _TBC_ | _TBC_ | _TBC_ | _TBC_ |
-| 10 | [Customer support and trip management](component-10-customer-support%20-trip-management) | _TBC_ | _TBC_ | _TBC_ | _TBC_ |
-| 11 | [Automated communication](component-11-automated-communication) | Suleman Joseph | n8n, Gmail, Telegram | n/a (workflows) | _TBC_ |
-| 12 | [Dashboard and reporting](component-12-dashboard-reporting) | _TBC_ | _TBC_ | _TBC_ | _TBC_ |
+| 1 | [Travel website](component-01-website) | Omofolawe Isaac | HTML, CSS, JavaScript, Netlify | [Website](https://rococo-marshmallow-3d6fb4.netlify.app/) | 🟡 Deployed; enquiry form not yet connected to n8n |
+| 2 | [Customer, package and group management](component-02-customer-package-management) | Wendy Ehi | Lovable (React, TypeScript), Supabase | [Staff app](https://travelmate-component-02.lovable.app) | 🟢 Built and connected |
+| 3 | [Central database](component-03-central-database) | Aminat Ajagbe | Supabase (PostgreSQL) | Private (shared with the team) | 🟢 Complete |
+| 4 | [Market research and web scraping](component-04-market-research) | Wendy Ehi | n8n, _TBC_ | _TBC_ | 🟡 Collecting listings; documentation _TBC_ |
+| 5 | [Customer enquiry management](component-05-enquiry-management) | Obite Tega | Lovable, n8n, Supabase | [Enquiry dashboard](https://travel-enquiry-followup-hub.lovable.app/) | 🟢 Built, connected and tested end to end |
+| 6 | [Quotations and bookings](component-06-quotation-bookings) | Obite Tega | n8n, Supabase | n/a (workflow) | 🟡 Quotation-to-booking conversion tested; in progress |
+| 7 | [Booking and payment records](component-07-payment-management) | Simon Blessing | n8n (hosted), Supabase | 6 n8n endpoints ([details](component-07-payment-management)) | 🟢 Built; joint testing with 11 and 12 left |
+| 8 | [Suppliers and reservations](component-08-suppliers-reservations) | Suleman Joseph | Lovable, n8n, Gmail, Telegram | [Supplier portal](https://pixel-perfect-echo-8433.lovable.app/) | 🟢 Built |
+| 9 | [Travel itineraries](component-09-itineraries) | Ani Ugwumsinachi | n8n, Python, Supabase | n/a (workflows) | 🟢 Built |
+| 10 | [Customer support and trip management](component-10-customer-support%20-trip-management) | _TBC_ | n8n, AI service _TBC_ | _TBC_ | 🟡 AI support workflow added; documentation _TBC_ |
+| 11 | [Automated communication](component-11-automated-communication) | Suleman Joseph | n8n (self-hosted), Gmail, Telegram | n/a (workflows) | 🟢 All 12 business events built |
+| 12 | [Dashboard and reporting](component-12-dashboard-reporting) | Omofolawe Isaac | HTML, JavaScript, Netlify, Supabase Auth | [Dashboard](https://playful-torte-ac9176.netlify.app/) | 🟢 Deployed; staff login, 8 reports with CSV export |
 
 Each component folder has its own README with the brief requirements it covers, how it connects to the database, how to test it, and its limitations ([template](documentation/COMPONENT_README_TEMPLATE.md)).
 
@@ -117,34 +120,36 @@ The demo follows one customer from first contact to completed trip, showing how 
 
 | Step | What happens | Components |
 |---|---|---|
-| 1 | A visitor browses destinations and packages and submits an enquiry on the website | 1, 2 |
-| 2 | The enquiry is saved, the customer gets an acknowledgement email and staff get a Telegram alert | 11, 3 |
-| 3 | Staff review the enquiry, add notes and move it through its statuses | 5 |
+| 1 | A visitor browses destinations and packages and submits an enquiry on the website | 1 |
+| 2 | n8n matches or creates the customer and saves the enquiry; the customer gets an acknowledgement email and staff get an alert | 5, 3, 11 |
+| 3 | Staff review the enquiry on the enquiry dashboard, assign it, add notes and update its status | 5 |
 | 4 | Staff prepare and send a quotation; the customer is notified | 6, 11 |
-| 5 | The accepted quotation becomes a booking, and package capacity updates automatically | 6, 3 |
+| 5 | The accepted quotation becomes a booking; package capacity updates automatically and a booking confirmation is sent | 6, 3, 11 |
 | 6 | A payment is recorded and verified; the balance and status update and the customer is notified | 7, 11 |
-| 7 | Supplier reservations are requested and confirmed; staff are alerted | 8, 11 |
-| 8 | An itinerary is created and shared with the customer | 9, 11 |
-| 9 | Travel reminders go out before departure; a support request during the trip is logged and handled | 11, 10 |
-| 10 | Managers see the results on the dashboards and reports, alongside market research from scraped travel listings | 12, 4 |
+| 7 | Supplier reservations are requested and confirmed in the supplier portal; staff are alerted | 8, 11 |
+| 8 | The itinerary and preparation checklist are generated and the customer is sent the itinerary | 9, 11 |
+| 9 | Travel reminders go out before departure; a support request is logged and handled with AI assistance | 11, 10 |
+| 10 | Managers review dashboards and reports, including market research from scraped travel listings | 12, 4 |
 
-_TBC: confirm each step once components are complete._
+**Still to confirm for the demo:** how quotations are created and sent (step 4) and which screen staff use to record payments (step 6).
 
 ---
 
 ## 6. Tools and technology
 
-| Tool | Used for | Plan |
-|---|---|---|
-| Supabase (PostgreSQL) | Central database, staff logins, database webhooks | Free |
-| Lovable | Staff admin apps | Free |
-| n8n | Workflow automation, webhooks, schedules | Self-hosted (free) |
-| Gmail | Customer emails sent by n8n | Free |
-| Telegram | Staff alerts sent by n8n | Free |
-| Netlify | Website hosting | Free |
-| GitHub | Code, workflows and documentation | Free |
-| _TBC_ | Web scraping (Component 4) | _TBC_ |
-| _TBC_ | AI services (summaries and classification) | _TBC_ |
+| Tool | Used for | Components | Plan |
+|---|---|---|---|
+| Supabase (PostgreSQL) | Central database, staff logins, database webhooks | 3 (used by all) | Free |
+| Lovable | Staff apps | 2, 5, 8 | Free |
+| n8n | Workflows, webhooks, schedules | 4, 5, 6, 7, 8, 9, 10, 11 | Self-hosted (Docker) and a hosted test instance |
+| ngrok | Public address for the self-hosted n8n | 8, 11 | Free |
+| Python | Itinerary building and setup checks | 9 | Free |
+| HTML, CSS, JavaScript | Website and dashboard | 1, 12 | Free |
+| Netlify | Website and dashboard hosting | 1, 12 | Free |
+| Gmail | Customer and staff emails | 8, 11 | Free |
+| Telegram | Staff alerts | 8, 11 | Free |
+| GitHub | Code, workflows and documentation | All | Free |
+| _TBC_ | AI service (summaries and classification) | 4, 10 | _TBC_ |
 
 No paid subscriptions or paid APIs are required for any essential feature.
 
@@ -155,8 +160,7 @@ No paid subscriptions or paid APIs are required for any essential feature.
 | Component | AI task | Service | Decided by rules instead |
 |---|---|---|---|
 | 4 · Market research | Summarise destination descriptions, categorise travel experiences | _TBC_ | Duplicate detection |
-| 10 · Customer support | Classify enquiries, summarise customer requests | _TBC_ | Priority and resolution status, _TBC_ |
-| _TBC_ | | | |
+| 10 · Customer support | AI support assistant: classify enquiries, summarise customer requests | _TBC_ | Resolution status, _TBC_ |
 
 Statuses, amounts, capacity and payment balances are never decided by AI.
 
@@ -166,8 +170,9 @@ Statuses, amounts, capacity and payment balances are never decided by AI.
 
 1. **Database:** follow the setup in the [Component 3 README](component-03-central-database) (`schema.sql`, then `seed.sql`).
 2. **Automations:** import the n8n workflows and create the database webhooks as described in the [Component 11 README](component-11-automated-communication).
-3. **Website:** see the [Component 1 README](component-01-website). The enquiry form needs the n8n webhook address in `config.js`.
-4. **Admin apps:** open each live link and sign in with the demo staff login (available from the team).
+3. **Website:** see the [Component 1 README](component-01-website). The enquiry form needs the n8n enquiry webhook address (Component 5) in `config.js`.
+4. **Staff apps and dashboard:** open each live link in the [components table](#4-components) and sign in with a demo staff login (available from the team).
+5. **Workflows:** each n8n component (4–11) has its workflow files and setup steps in its own folder.
 
 Connection keys and logins are shared privately within the team and are never stored in this repository.
 
@@ -189,7 +194,10 @@ Connection keys and logins are shared privately within the team and are never st
 | Limitation | How it is handled |
 |---|---|
 | Supabase free projects pause after a week of inactivity | The database owner opens the project regularly and before the demo |
-| n8n runs on a team member's computer through a temporary tunnel, so automations stop if that computer is off or the address changes | _TBC: agree demo-day hosting; backup recordings of each flow_ |
+| The n8n for Components 8 and 11 runs on a team member's computer (Docker + free ngrok tunnel), so alerts stop if that computer is off or the address changes | _TBC: agree who keeps it running on demo day; backup recordings of each flow_ |
+| The website enquiry form is not yet connected to n8n; until it is, submissions stay in the visitor's browser | Connect the Component 5 enquiry webhook in `config.js` and redeploy |
+| Itinerary workflows (Component 9) are started manually | Run before the demo; an automatic trigger is listed as a future improvement |
+| Scraped prices come in different currencies | Reported per currency as advertised; never converted or combined |
 | All staff logins have the same access (no per-role permissions) | Acceptable for a small trusted team; public sign-up is disabled |
 | Sample emails use `example.com` addresses | n8n redirects them to a test inbox |
 | _TBC_ | _TBC: add limitations from each component_ |
@@ -222,8 +230,11 @@ GROUP-06-TRAVELMATE/
 
 | Name | Role / components |
 |---|---|
+| Wendy Ehi | Team lead; Component 2 (customer, package and group management); Component 4 (market research and web scraping) |
 | Aminat Ajagbe | Component 3 (central database), documentation and demo presentation |
-| Wendy Ehi | Team lead; Component 2 (customer, package and group management) |
-| Obite Tega | Component 5 (customer enquiry management) |
-| Suleman Joseph | Component 11 (automated communication) |
-| _TBC_ | _TBC_ |
+| Obite Tega | Component 5 (customer enquiry management); Component 6 (quotations and bookings) |
+| Simon Blessing | Component 7 (booking and payment records) |
+| Suleman Joseph | Component 8 (suppliers and reservations); Component 11 (automated communication) |
+| Ani Ugwumsinachi | Component 9 (travel itineraries) |
+| Omofolawe Isaac | Component 1 (website); Component 12 (dashboard and reporting) |
+| _TBC_ | Component 10 (customer support and trip management) |
