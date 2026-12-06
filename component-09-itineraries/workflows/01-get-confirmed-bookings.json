@@ -1,0 +1,61 @@
+{
+  "name": "Component 9 - 01 Get Confirmed Bookings",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "c9-01-manual",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.SUPABASE_URL }}/rest/v1/bookings",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "status", "value": "eq.Confirmed" },
+            { "name": "select", "value": "id,booking_ref,customer_id,package_id,departure_id,group_trip_id,travel_start_date,travel_end_date,number_of_travellers,outstanding_information,status,customers(id,full_name,email,phone),packages(id,name,duration_days,accommodation_details,included_activities,destinations(id,name,country)),reservations(id,service_required,status,suppliers(id,name,category,services_offered)),itineraries(id)" },
+            { "name": "order", "value": "id.asc" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c9-01-fetch",
+      "name": "Fetch Confirmed Bookings",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// One item per confirmed booking. Sets a flag for existing itineraries.\nconst out = [];\nfor (const b of $input.all()) {\n  const booking = b.json;\n  if (!booking || !booking.id) continue;\n  out.push({\n    json: {\n      ...booking,\n      already_has_itinerary: Array.isArray(booking.itineraries) && booking.itineraries.length > 0,\n      itinerary_id: (booking.itineraries && booking.itineraries[0] && booking.itineraries[0].id) || null\n    }\n  });\n}\nreturn out;"
+      },
+      "id": "c9-01-flag",
+      "name": "Flag Existing Itineraries",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Split into to_build (no itinerary yet) and skipped (already done).\nconst toBuild = $input.all().filter(i => !i.json.already_has_itinerary);\nconst skipped = $input.all().filter(i => i.json.already_has_itinerary);\nreturn [\n  { json: { kind: 'summary', total: $input.all().length, to_build: toBuild.length, skipped: skipped.map(s => s.json.booking_ref) } },\n  ...toBuild\n];"
+      },
+      "id": "c9-01-split",
+      "name": "Split Build / Skip",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [920, 300]
+    }
+  ],
+  "connections": {
+    "Manual Trigger": { "main": [[{ "node": "Fetch Confirmed Bookings", "type": "main", "index": 0 }]] },
+    "Fetch Confirmed Bookings": { "main": [[{ "node": "Flag Existing Itineraries", "type": "main", "index": 0 }]] },
+    "Flag Existing Itineraries": { "main": [[{ "node": "Split Build / Skip", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "active": false
+}

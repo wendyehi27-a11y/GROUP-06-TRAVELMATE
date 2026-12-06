@@ -1,0 +1,51 @@
+{
+  "name": "Component 9 - 04 Create Itinerary Days",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "c9-04-manual",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Input items are the itinerary rows returned by Workflow 3 (one per booking).\n// Each item must carry `days` and `booking_id`.\nconst rows = [];\nfor (const it of $input.all()) {\n  const j = it.json;\n  const days = j.days || [];\n  for (const d of days) {\n    rows.push({\n      itinerary_id: j.id,           // <-- the actual itinerary id from the DB\n      day_number: d.day_number,\n      day_date: d.day_date,\n      title: d.title,\n      activities: d.activities,\n      accommodation: d.accommodation,\n      transport_notes: d.transport_notes\n    });\n  }\n}\nreturn [{ json: { __dayRows: rows } }];"
+      },
+      "id": "c9-04-map",
+      "name": "Map Days to Itinerary IDs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.SUPABASE_URL }}/rest/v1/itinerary_days",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Prefer", "value": "resolution=ignore-duplicates,return=representation" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.__dayRows) }}",
+        "options": {}
+      },
+      "id": "c9-04-insert",
+      "name": "Insert Itinerary Days",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [680, 300]
+    }
+  ],
+  "connections": {
+    "Manual Trigger": { "main": [[{ "node": "Map Days to Itinerary IDs", "type": "main", "index": 0 }]] },
+    "Map Days to Itinerary IDs": { "main": [[{ "node": "Insert Itinerary Days", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "active": false
+}
