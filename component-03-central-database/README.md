@@ -355,7 +355,7 @@ Built on `scraped_listings`. Duplicates are left out of the analysis (they are o
 
 | Data | Count | Covers |
 |---|---|---|
-| Staff | 5 | Admin, Operations, Support, plus a staff record for each demo login (`staff.admin@` and `staff.demo@travelmate.example`) |
+| Staff | 7 | Admin, Operations, Support, plus a staff record for each demo login (`staff.admin@`, `staff.demo@`, `staff.operations@` and `staff.support@travelmate.example`) |
 | Destinations | 5 | Zanzibar, Cape Town, Marrakech, Maasai Mara, Dubai |
 | Packages / departures | 6 / 9 | Departures from January to April 2027, prices in NGN |
 | Suppliers | 8 | Every supplier category |

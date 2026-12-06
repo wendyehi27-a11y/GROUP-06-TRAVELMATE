@@ -44,7 +44,9 @@ insert into staff (full_name, email, role) values
   -- Staff records for the demo logins (Supabase Authentication > Users).
   -- Apps find the signed-in user's staff record by matching the login email.
   ('TravelMate Admin (demo login)', 'staff.admin@travelmate.example', 'Admin'),
-  ('TravelMate Agent (demo login)', 'staff.demo@travelmate.example',  'Agent')
+  ('TravelMate Agent (demo login)', 'staff.demo@travelmate.example',  'Agent'),
+  ('TravelMate Operations (demo login)', 'staff.operations@travelmate.example', 'Operations'),
+  ('TravelMate Support (demo login)',    'staff.support@travelmate.example',    'Support')
 on conflict (email) do nothing;
 
 -- Destinations
