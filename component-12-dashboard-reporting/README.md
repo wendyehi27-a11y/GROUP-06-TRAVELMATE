@@ -1,4 +1,4 @@
-# Component 12 — Admin Dashboard and Reporting
+# Component 12 — TravelMate Staff Dashboard and Reporting
 
 - **Component:** 12 — Administrative Dashboard and Reporting System
 - **Owner:** Omofolawe Isaac
