@@ -81,6 +81,8 @@ has already run.
 
 See the file for the exact SQL.
 
+Note on database triggers: Running this script inserts new bookings and reservations. The existing database schema includes triggers that automatically create payments records for new bookings, and database webhooks (Component 11) may send Telegram alerts for new reservations. If testing in a shared environment, mute these automations or expect test notifications.
+
 ## Database Additions (Component 9)
 
 To avoid modifying the global `seed.sql` owned by Component 3, Component 9 includes its own isolated database scripts:
