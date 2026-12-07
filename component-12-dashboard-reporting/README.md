@@ -2,7 +2,7 @@
 
 - **Component:** 12 — Administrative Dashboard and Reporting System
 - **Owner:** Omofolawe Isaac
-- **Live dashboard:** [Open the TravelMate staff sign-in page](https://playful-torte-ac9176.netlify.app/)
+- **Live dashboard:** [Open the TravelMate staff sign-in page](https://travelmatebygrop06.netlify.app/)
 - **Database:** Component 3 shared Supabase project
 - **Status:** Public dashboard deployed; staff authentication and authorized database access are required to view live records
 - **Access model:** Supabase Auth + the shared database's Row Level Security (RLS)
