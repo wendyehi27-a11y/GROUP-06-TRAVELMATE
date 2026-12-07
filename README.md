@@ -102,7 +102,7 @@ flowchart LR
 | 3 | [Central database](component-03-central-database) | Aminat Ajagbe | Supabase (PostgreSQL) | Private (shared with the team) | 🟢 Complete |
 | 4 | [Market research and web scraping](component-04-market-research) | Wendy Ehi | n8n, _TBC_ | _TBC_ | 🟡 Collecting listings; documentation _TBC_ |
 | 5 | [Customer enquiry management](component-05-enquiry-management) | Obite Tega | Lovable, n8n, Supabase | [Enquiry dashboard](https://travel-enquiry-followup-hub.lovable.app/) | 🟢 Built, connected and tested end to end |
-| 6 | [TravelMate Quotation & Booking Dashboard](component-06-quotation-bookings) | Obite Tega | HTML, CSS, JavaScript, Supabase, n8n, Netlify | [Staff dashboard](https://travelmate-c6-dashboard.netlify.app/) | 🟡 Dashboard hosted; staff access and end-to-end payment workflow still to verify |
+| 6 | [TravelMate Quotation & Booking Dashboard](component-06-quotation-bookings) | Obite Tega, Omofolawe Isaac  | HTML, CSS, JavaScript, Supabase, n8n, Netlify | [Staff dashboard](https://travelmate-c6-dashboard.netlify.app/) | 🟡 Dashboard hosted; staff access and end-to-end payment workflow still to verify |
 | 7 | [Booking and payment records](component-07-payment-management) | Simon Blessing | n8n (hosted), Supabase | 6 n8n endpoints ([details](component-07-payment-management)) | 🟢 Built; joint testing with 11 and 12 left |
 | 8 | [Suppliers and reservations](component-08-suppliers-reservations) | Suleman Joseph | Lovable, n8n, Gmail, Telegram | [Supplier portal](https://pixel-perfect-echo-8433.lovable.app/) | 🟢 Built |
 | 9 | [Travel itineraries](component-09-itineraries) | Ani Ugwumsinachi | n8n, Python, Supabase | n/a (workflows) | 🟢 Built |
