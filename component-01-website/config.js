@@ -1,5 +1,7 @@
-// Public website configuration. Set this to the Component 11 n8n webhook URL.
-// Do not put Supabase service-role keys or other secrets in this browser file.
+// Public website configuration
+// Use only the Supabase publishable key here. Keep the service-role key out.
 window.TRAVELMATE_CONFIG = {
-  enquiryWebhookUrl: ''
+  enquiryWebhookUrl: '',
+  supabaseUrl: 'https://bozgjvmfpucogxllohef.supabase.co',
+  supabasePublishableKey: 'sb_publishable_66c6gaf0Dwlu2zbKxfmRiw_kDtljTM_'
 };
