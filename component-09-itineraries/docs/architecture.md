@@ -1,5 +1,7 @@
 # Component 9 – Architecture
 
+> **Author:** Ani Ugwumsinachi · **Group:** 06 · **Component:** 9 of 12
+
 ## 1. Purpose
 
 Component 9 turns a **confirmed booking** into a **travel-ready itinerary**:
@@ -9,7 +11,7 @@ Component 9 turns a **confirmed booking** into a **travel-ready itinerary**:
 - A list of outstanding preparation tasks (`preparation_items`).
 
 It does not sell, price, reserve or pay. It consumes the output of
-Components 6 (bookings), 7 (payments) and 8 (reservations) and produces the
+Components 6 (bookings) and 8 (suppliers and reservations) and produces the
 artefacts the customer and operations team need before departure.
 
 ## 2. Position in TravelMate
@@ -21,55 +23,77 @@ Component 9 depends on:
 | Component 3 (database) | All tables, triggers, RLS |
 | Component 6 (bookings) | `bookings` rows with `status = 'Confirmed'` |
 | Component 8 (suppliers/reservations) | `reservations` + `suppliers` attached to each booking |
-| Component 10 (support) | Reads itineraries for itinerary-related tickets |
 
 It feeds:
 
 | Downstream component | Data it consumes from Component 9 |
 |---|---|
+| Component 10 (support) | Reads itineraries for itinerary-related tickets (category "Itinerary Question") |
 | Component 11 (notifications) | Sends the itinerary to the customer |
 | Component 12 (dashboards) | `v_dashboard_operations.incomplete_itineraries` |
-| Component 10 | Ticket category "Itinerary Question" references an itinerary |
 
-Component 9 **does not** modify other components' tables except to insert its
-own three tables (`itineraries`, `itinerary_days`, `preparation_items`).
+Component 9 writes only to its own three tables (`itineraries`,
+`itinerary_days`, `preparation_items`). The demo seed script also inserts
+simulated rows into `bookings` and `reservations`; it is for testing only.
 
 ## 3. High-level architecture
 
-```mermaid
-flowchart LR
-  A[Staff / n8n manual trigger] --> B[WF1: Get Confirmed Bookings]
-  B -->|bookings with embeds| C[WF2: Build Itinerary - Python]
-  C -->|itinerary rows + days + prep items| D[WF3: Upsert Itinerary]
-  D -->|itinerary id per booking| E[WF4: Insert Itinerary Days]
-  C -->|preparation items| F[WF5: Insert Preparation Items]
-  D --> G[(Supabase: itineraries)]
-  E --> H[(Supabase: itinerary_days)]
-  F --> I[(Supabase: preparation_items)]
-  B -.REST .-> G
-  B -.REST .-> H
-  B -.REST .-> I
+Workflow 1 is the only entry point. It calls Workflows 2 to 5 in sequence
+with Execute Workflow nodes; each workflow passes its output items to the next.
 
-  sequenceDiagram
+```mermaid
+flowchart TD
+  A[Manual Trigger] --> B[WF1: Get Confirmed Bookings]
+  B -->|bookings without an itinerary| C[WF2: Build Itinerary - Python]
+  C -->|itinerary payloads with days and prep items| D[WF3: Create Itinerary]
+  D -->|saved itinerary id + days + prep items| E[WF4: Create Itinerary Days]
+  E -->|same items| F[WF5: Create Preparation Items]
+  F --> S[Run Summary]
+  D --> G[(itineraries)]
+  E --> H[(itinerary_days)]
+  F --> I[(preparation_items)]
+```
+
+## 4. Sequence of a run
+
+```mermaid
+sequenceDiagram
   actor Ops as Operations staff
-  participant WF1 as Workflow 1 (Fetch)
+  participant WF1 as Workflow 1 (Fetch + orchestrate)
   participant DB as Supabase
   participant WF2 as Workflow 2 (Python)
   participant WF3 as Workflow 3 (Create itinerary)
   participant WF4 as Workflow 4 (Create days)
   participant WF5 as Workflow 5 (Prep items)
 
-  Ops->>WF1: Manual trigger
+  Ops->>WF1: Execute
   WF1->>DB: GET /bookings?status=eq.Confirmed&select=...,itineraries(id)
-  DB-->>WF1: rows (with nested customers, packages, reservations, itineraries)
-  WF1->>WF2: items (already_has_itinerary flag)
-  WF2->>WF2: skip existing, build days[], prep[]
-  WF2->>WF3: itinerary rows
-  WF3->>DB: POST /itineraries (Prefer: resolution=merge-duplicates)
-  DB-->>WF3: rows with id (existing or new)
-  WF3->>WF4: itinerary rows + days[]
-  WF4->>DB: POST /itinerary_days (Prefer: resolution=ignore-duplicates)
-  WF2->>WF5: preparation items
-  WF5->>DB: GET existing preparation_items
+  DB-->>WF1: bookings with nested customers, packages, reservations, itineraries
+  WF1->>WF1: keep bookings with no itinerary
+  WF1->>WF2: bookings to build
+  WF2->>WF2: build itinerary fields, days[], preparation_items[]
+  WF2-->>WF1: itinerary payloads
+  WF1->>WF3: itinerary payloads
+  WF3->>DB: POST /itineraries?on_conflict=booking_id (merge-duplicates)
+  DB-->>WF3: saved rows with id
+  WF3-->>WF1: id + booking_id + days[] + preparation_items[]
+  WF1->>WF4: items from WF3
+  WF4->>DB: POST /itinerary_days (ignore-duplicates)
+  WF4-->>WF1: same items
+  WF1->>WF5: items
+  WF5->>DB: GET existing preparation_items for these bookings
   WF5->>DB: POST new preparation_items (deduplicated)
-  Ops-->>Ops: summary
+  WF1->>Ops: Run Summary
+```
+
+## 5. Design decisions
+
+- **Idempotent by design.** WF1 skips bookings that already have an itinerary.
+  `itineraries.booking_id` is UNIQUE, `itinerary_days` is UNIQUE on
+  `(itinerary_id, day_number)`, and WF5 deduplicates preparation items in code
+  because the schema has no unique constraint for them.
+- **Ids are never guessed.** Days and preparation items are attached to the
+  itinerary `id` that Supabase returns from WF3.
+- **One canonical builder.** `scripts/build_itinerary.py` is embedded verbatim
+  in WF2; `scripts/validate_setup.py` checks that they still match.
+- **Credentials stay in n8n.** No key appears in a workflow export or in the repository.
