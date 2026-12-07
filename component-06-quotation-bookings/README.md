@@ -58,3 +58,16 @@ Verified payments and refunds are included in balance calculations, while unveri
 Continue frontend development using Lovable, complete the staff payment verification interface, and test the complete quotation-to-booking-to-payment process.
 
 Overall Progress:Core quotation conversion and database payment calculations have been implemented and tested. Staff-facing payment verification and final integration remain in progress.
+
+## Local plain-JavaScript dashboard
+
+A standalone staff dashboard rebuild is available in this folder using plain HTML, CSS and JavaScript:
+
+- `index.html` – staff sign-in, workspace layout and quotation form.
+- `styles.css` – responsive staff dashboard styling.
+- `app.js` – overview, quotations, bookings, customer/package lists, quotation creation and accepted-quotation conversion.
+- `config.js` – browser-safe Supabase project URL and publishable key. Never put a staff password or service-role/secret key here.
+
+Open `index.html` in a browser to use the sample preview. Select **Open a sample preview** on the sign-in screen for the local demo data. For live data, serve this folder from a local static server, sign in with a staff Supabase Auth account, and ensure the account has the required database access. The live quotation conversion calls the existing `convert_quotation_to_booking` RPC; the shared database remains responsible for preventing duplicate bookings and checking departure capacity.
+
+The preview uses fictional sample records. Payment verification and notifications are not part of this front-end rebuild; see the outstanding tasks above.

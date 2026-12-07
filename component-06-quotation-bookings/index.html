@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#162c2a">
+  <title>TravelMate · Quotation & Booking Desk</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="login-screen" class="login-screen" hidden>
+    <form id="login-form" class="login-card">
+      <div class="brand-mark">✳</div>
+      <p class="eyebrow">TRAVELMATE · STAFF WORKSPACE</p>
+      <h1>Welcome back.</h1>
+      <p class="muted">Sign in to manage quotations and bookings.</p>
+      <label>Email<input name="email" type="email" autocomplete="username" required placeholder="staff@travelmate.example"></label>
+      <label>Password<input name="password" type="password" autocomplete="current-password" required placeholder="Your staff password"></label>
+      <button class="button primary full" type="submit">Sign in <span>↗</span></button>
+      <p id="login-error" class="form-error" role="alert"></p>
+      <button id="demo-mode" class="text-button" type="button">Open a sample preview</button>
+    </form>
+  </div>
+
+  <div id="app-shell" class="app-shell" hidden>
+    <aside class="sidebar">
+      <a class="brand" href="#overview"><span class="brand-mark">✳</span><span>travelmate<span class="brand-dot">.</span><small>STAFF WORKSPACE</small></span></a>
+      <div class="side-label">WORKSPACE</div>
+      <nav id="nav" class="nav-list" aria-label="Main navigation">
+        <button data-page="overview" class="nav-item active"><span>◫</span> Overview</button>
+        <button data-page="quotations" class="nav-item"><span>▤</span> Quotations <b id="nav-quotes">0</b></button>
+        <button data-page="bookings" class="nav-item"><span>▣</span> Bookings <b id="nav-bookings">0</b></button>
+        <button data-page="customers" class="nav-item"><span>♙</span> Customers</button>
+        <button data-page="packages" class="nav-item"><span>◇</span> Packages</button>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="help-card"><span class="help-icon">✦</span><strong>Need a hand?</strong><small>Keep every trip moving smoothly.</small></div>
+        <div class="user-card"><div class="avatar">TM</div><div class="user-meta"><strong id="staff-name">TravelMate Staff</strong><small id="connection-label">Demo workspace</small></div><button id="sign-out" title="Sign out" aria-label="Sign out">↪</button></div>
+      </div>
+    </aside>
+
+    <main class="main-area">
+      <header class="topbar">
+        <div class="crumb">TravelMate <span>/</span> <strong id="crumb-page">Overview</strong></div>
+        <div class="top-actions"><span id="mode-pill" class="mode-pill"><i></i> Demo data</span><button id="refresh" class="icon-button" aria-label="Refresh data" title="Refresh">↻</button><div class="top-avatar">TM</div></div>
+      </header>
+      <div class="page-wrap">
+        <div id="toast" class="toast" role="status"></div>
+        <section id="page-overview" class="page-section"></section>
+        <section id="page-quotations" class="page-section" hidden></section>
+        <section id="page-bookings" class="page-section" hidden></section>
+        <section id="page-customers" class="page-section" hidden></section>
+        <section id="page-packages" class="page-section" hidden></section>
+      </div>
+      <footer>TravelMate management <span>·</span> All amounts in NGN <span>·</span> Times shown in Africa/Lagos</footer>
+    </main>
+  </div>
+  <dialog id="quotation-dialog" class="dialog">
+    <form id="quotation-form" method="dialog">
+      <div class="dialog-head"><div><p class="eyebrow">NEW DOCUMENT</p><h2>Create quotation</h2></div><button class="icon-button" type="button" data-close-dialog aria-label="Close">×</button></div>
+      <div class="form-grid">
+        <label class="wide">Customer<select name="customer_id" required></select></label>
+        <label>Package<select name="package_id"><option value="">Custom trip</option></select></label>
+        <label>Departure<select name="departure_id"><option value="">Choose dates later</option></select></label>
+        <label>Travellers<input name="number_of_travellers" type="number" min="1" value="2" required></label>
+        <label>Travel starts<input name="travel_start_date" type="date"></label>
+        <label>Travel ends<input name="travel_end_date" type="date"></label>
+        <label>Valid until<input name="valid_until" type="date"></label>
+        <label>Accommodation (₦)<input name="accommodation_cost" type="number" min="0" step="1000" value="0"></label>
+        <label>Transport (₦)<input name="transport_cost" type="number" min="0" step="1000" value="0"></label>
+        <label>Activities (₦)<input name="activity_cost" type="number" min="0" step="1000" value="0"></label>
+        <label>Other charges (₦)<input name="other_charges" type="number" min="0" step="1000" value="0"></label>
+        <label class="wide">Selected services<textarea name="selected_services" rows="2" placeholder="Add accommodation, transfers, activities…"></textarea></label>
+      </div>
+      <div class="total-preview"><span>Estimated total</span><strong id="quote-total">₦0</strong></div>
+      <p id="quote-error" class="form-error"></p>
+      <div class="dialog-actions"><button type="button" class="button quiet" data-close-dialog>Cancel</button><button type="submit" class="button primary">Save draft <span>↗</span></button></div>
+    </form>
+  </dialog>
+  <dialog id="detail-dialog" class="dialog detail-dialog"></dialog>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
