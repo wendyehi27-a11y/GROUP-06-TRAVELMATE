@@ -2,7 +2,7 @@
 
 - **Component:** 1 — Public website
 - **Owner:** Omofolawe Isaac
-- **Live website:** [Open TravelMate](https://rococo-marshmallow-3d6fb4.netlify.app/)
+- **Live website:** [Open TravelMate](https://travelmatewebsitebygroup06.netlify.app/)
 - **Tools:** HTML, CSS and vanilla JavaScript; Netlify hosting
 - **Status:** Public demo deployed; enquiry webhook connection is not configured
 
