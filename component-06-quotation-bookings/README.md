@@ -100,6 +100,8 @@ Sign-in uses Supabase Auth email and password. A row in the `staff` table alone 
 
 The signed-in account also needs RLS permissions for the C6 tables and RPC. If sign-in succeeds but records fail to load or a write is rejected, the project owner should check the deployed RLS policies and function permissions. The publishable key does not grant staff access by itself.
 
+**Schema access caveat:** the checked-in Component 3 schema currently grants broad table privileges and an all-operations policy to the `authenticated` role. The sign-in screen is not a substitute for database authorization. Before using real customer records, confirm the deployed project restricts those permissions to authorized staff and does not allow unrestricted staff registration.
+
 ## 7. Data boundaries and known gaps
 
 - The sample preview uses made-up records and does not persist changes.
