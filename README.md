@@ -108,7 +108,7 @@ flowchart LR
 | 9 | [Travel itineraries](component-09-itineraries) | Ani Ugwumsinachi | n8n, Python, Supabase | n/a (workflows) | 🟢 Built |
 | 10 | [Customer support and trip management](component-10-customer-support%20-trip-management) | _TBC_ | n8n, AI service _TBC_ | _TBC_ | 🟡 AI support workflow added; documentation _TBC_ |
 | 11 | [Automated communication](component-11-automated-communication) | Suleman Joseph | n8n (self-hosted), Gmail, Telegram | n/a (workflows) | 🟢 All 12 business events built |
-| 12 | [Dashboard and reporting](component-12-dashboard-reporting) | Omofolawe Isaac | HTML, JavaScript, Netlify, Supabase Auth | [Dashboard](https://playful-torte-ac9176.netlify.app/) | 🟢 Deployed; staff login, 8 reports with CSV export |
+| 12 | [TravelMate Staff Dashboard and reporting](component-12-dashboard-reporting) | Omofolawe Isaac | HTML, JavaScript, Netlify, Supabase Auth | [TravelMate Staff Dashboard](https://playful-torte-ac9176.netlify.app/) | 🟢 Deployed; staff login, 8 reports with CSV export |
 
 Each component folder has its own README with the brief requirements it covers, how it connects to the database, how to test it, and its limitations ([template](documentation/COMPONENT_README_TEMPLATE.md)).
 
