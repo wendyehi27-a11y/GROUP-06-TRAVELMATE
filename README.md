@@ -4,7 +4,7 @@
 
 TravelMate is a travel and tourism company offering holiday packages, guided tours, group trips, accommodation and customised travel. This project replaces its separate spreadsheets, emails and messaging apps with one connected platform: a public website, staff admin apps, a shared database, automated customer and staff communication, market research from public travel websites, and management dashboards.
 
-> **Status (8 December 2026):** 11 of 12 components are built and connected to the shared database; the website enquiry form connection and Component 4's documentation are being finished for today's demo. Items marked _TBC_ are still being confirmed.
+> **Status (8 December 2026):** all 12 components are built and connected to the shared database; the website enquiry form connection and final fixes are being completed for today's demo.
 
 ---
 
@@ -81,7 +81,8 @@ flowchart LR
 
   Apps <--> DB
   Flows <--> DB
-  S["4 · Scraper"] -->|public travel listings| DB
+  S["4 · Scraper (n8n)"] -->|public travel listings| DB
+  DB -->|research views| R4["4 · Research dashboard<br/>(Lovable, public)"]
   DB -->|database webhooks<br/>+ daily schedules| N["11 · Automated<br/>communication (n8n)"]
   N -->|email| C["Customers"]
   N -->|email + Telegram| T["Staff"]
@@ -101,7 +102,7 @@ flowchart LR
 | 1 | [Travel website](component-01-website) | Omofolawe Isaac | HTML, CSS, JavaScript, Netlify, Supabase | [Website](https://travelmatewebsitebygroup06.netlify.app/) | 🟡 Deployed; packages and departures load live from the database; enquiry form not yet connected to n8n |
 | 2 | [Customer, package and group management](component-02-customer-package-management) | Wendy Ehi | Lovable (React, TypeScript), Supabase | [Staff app](https://travelmate-component-02.lovable.app) | 🟢 Built and connected |
 | 3 | [Central database](component-03-central-database) | Aminat Ajagbe | Supabase (PostgreSQL) | Private (shared with the team) | 🟢 Complete |
-| 4 | [Market research and web scraping](component-04-market-research) | Wendy Ehi | n8n, _TBC_ | _TBC_ | 🟡 Collecting listings; documentation _TBC_ |
+| 4 | [Market research and web scraping](component-04-market-research) | Wendy Ehi | n8n, Lovable (React, TypeScript), Supabase | [Research dashboard](https://travelmate-component-4.lovable.app/) | 🟢 Collecting listings from public travel sites; research dashboard with analytics and reports |
 | 5 | [Customer enquiry management](component-05-enquiry-management) | Obite Tega | Lovable, n8n, Supabase | [Enquiry dashboard](https://travel-enquiry-followup-hub.lovable.app/) | 🟢 Built, connected and tested end to end |
 | 6 | [Quotations and bookings](component-06-quotation-bookings) | Obite Tega, Omofolawe Isaac | HTML, CSS, JavaScript, Supabase, n8n, Netlify | [Quotation & booking dashboard](https://travelmate-c6-dashboard.netlify.app/) | 🟡 Dashboard deployed: create quotations, accept or reject, convert to bookings; end-to-end payment workflow still to verify |
 | 7 | [Booking and payment records](component-07-payment-management) | Simon Blessing | n8n (hosted), Supabase | 6 n8n endpoints ([details](component-07-payment-management)) | 🟢 Built; joint testing with 11 and 12 left |
@@ -141,7 +142,7 @@ The demo follows one customer from first contact to completed trip, showing how 
 | Tool | Used for | Components | Plan |
 |---|---|---|---|
 | Supabase (PostgreSQL) | Central database, staff logins, database webhooks | 3 (used by all) | Free |
-| Lovable | Staff apps | 2, 5, 8, 10 | Free |
+| Lovable | Staff apps and research dashboard | 2, 4, 5, 8, 10 | Free |
 | n8n | Workflows, webhooks, schedules | 4, 5, 6, 7, 8, 9, 10, 11 | Self-hosted (Docker) and a hosted test instance |
 | ngrok | Public address for the self-hosted n8n | 8, 11 | Free |
 | Python | Itinerary building and setup checks | 9 | Free |
@@ -151,7 +152,6 @@ The demo follows one customer from first contact to completed trip, showing how 
 | Telegram | Staff alerts | 8, 11 | Free |
 | GitHub | Code, workflows and documentation | All | Free |
 | Google Gemini | AI summaries and suggested categories for support enquiries | 10 | Free tier |
-| _TBC_ | AI service for market research summaries | 4 | _TBC_ |
 
 No paid subscriptions or paid APIs are required for any essential feature.
 
@@ -161,7 +161,7 @@ No paid subscriptions or paid APIs are required for any essential feature.
 
 | Component | AI task | Service | Decided by rules instead |
 |---|---|---|---|
-| 4 · Market research | Summarise destination descriptions, categorise travel experiences | _TBC_ | Duplicate detection |
+| 4 · Market research | Not used yet; the database has `ai_summary` and `experience_category` fields ready for AI summaries and categories | — | Duplicate detection, price ranges |
 | 10 · Customer support | Summarise each new support enquiry in one sentence and suggest a category | Google Gemini (via n8n) | Category, priority and resolution status are set by staff |
 
 Statuses, amounts, capacity and payment balances are never decided by AI.
@@ -196,14 +196,14 @@ Connection keys and logins are shared privately within the team and are never st
 | Limitation | How it is handled |
 |---|---|
 | Supabase free projects pause after a week of inactivity | The database owner opens the project regularly and before the demo |
-| The n8n for Components 8 and 11 runs on a team member's computer (Docker + free ngrok tunnel), so alerts stop if that computer is off or the address changes | _TBC: agree who keeps it running on demo day; backup recordings of each flow_ |
+| The n8n for Components 8 and 11 runs on a team member's computer (Docker + free ngrok tunnel), so alerts stop if that computer is off or the address changes | The owner keeps it running during the demo; backup recordings of each flow are prepared |
 | The website enquiry form is not yet connected to n8n; until it is, submissions stay in the visitor's browser | Connect the Component 5 enquiry webhook in `config.js` and redeploy |
 | The supplier portal (8) and support desk (10) ask for the database public key in the browser before first use | Entered once per browser; the secret key is never used in any staff app |
 | Itinerary workflows (Component 9) are started manually | Run before the demo; an automatic trigger is listed as a future improvement |
 | Scraped prices come in different currencies | Reported per currency as advertised; never converted or combined |
+| The research dashboard (4) is public and the scraper's duplicate check is not yet in the workflow | Only public listing data is shown; duplicates are flagged automatically by the database |
 | All staff logins have the same access (no per-role permissions) | Acceptable for a small trusted team; public sign-up is disabled |
 | Sample emails use `example.com` addresses | n8n redirects them to a test inbox |
-| _TBC_ | _TBC: add limitations from each component_ |
 
 ---
 
