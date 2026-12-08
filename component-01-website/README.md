@@ -51,7 +51,7 @@ The website does not connect directly to Supabase and contains no database key. 
 | Section | Visitor purpose |
 |---|---|
 | Hero and navigation | Introduce TravelMate and link to destinations, packages and the enquiry form |
-| Destinations | Show five destination cards and short destination guides |
+| Destinations | Show five destination cards with expandable destination details |
 | Our story | Explain the TravelMate brand promise |
 | Packages | Present six sample packages, prices and expandable sample itineraries |
 | Group travel | Invite families, friends and teams to plan a group trip |
