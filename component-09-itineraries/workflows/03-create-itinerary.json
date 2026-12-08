@@ -2,22 +2,53 @@
   "name": "Component 9 - 03 Create Itinerary",
   "nodes": [
     {
-      "parameters": {},
-      "id": "c9-03-manual",
-      "name": "Manual Trigger",
-      "type": "n8n-nodes-base.manualTrigger",
-      "typeVersion": 1,
-      "position": [200, 300]
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "c9-03-trigger",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        200,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Input: built itineraries from Workflow 2.\n// Keep only real itineraries columns for the insert; keep the full objects for later.\nconst built = $input.all().map(i => i.json);\nconst cols = ['booking_id','group_trip_id','destination_id','travel_start_date','travel_end_date',\n              'accommodation','transport_information','tour_guide_supplier_id','tour_guide_details',\n              'important_instructions','version'];\nconst rows = built.map(b => {\n  const r = {};\n  for (const c of cols) r[c] = (b[c] === undefined ? null : b[c]);\n  return r;\n});\nreturn [{ json: { __itineraryRows: rows, __built: built } }];"
+      },
+      "id": "c9-03-prepare",
+      "name": "Prepare Itinerary Rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        300
+      ]
     },
     {
       "parameters": {
         "url": "={{ $env.SUPABASE_URL }}/rest/v1/itineraries",
+        "method": "POST",
         "authentication": "genericCredentialType",
-        "genericAuthType": "httpHeaderAuth",
+        "genericAuthType": "httpCustomAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "on_conflict",
+              "value": "booking_id"
+            }
+          ]
+        },
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
-            { "name": "Prefer", "value": "resolution=merge-duplicates,return=representation" }
+            {
+              "name": "Prefer",
+              "value": "resolution=merge-duplicates,return=representation"
+            }
           ]
         },
         "sendBody": true,
@@ -29,12 +60,62 @@
       "name": "Upsert Itinerary",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [440, 300]
+      "position": [
+        680,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Join the saved itinerary ids back to each booking's days and preparation items.\nconst built = $('Prepare Itinerary Rows').first().json.__built;\nconst byBooking = {};\nfor (const b of built) byBooking[b.booking_id] = b;\nreturn $input.all()\n  .filter(i => i.json && i.json.id)\n  .map(i => {\n    const b = byBooking[i.json.booking_id] || {};\n    return { json: {\n      id: i.json.id,\n      booking_id: i.json.booking_id,\n      days: b.days || [],\n      preparation_items: b.preparation_items || []\n    } };\n  });"
+      },
+      "id": "c9-03-attach",
+      "name": "Attach Days and Prep Items",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        920,
+        300
+      ]
     }
   ],
   "connections": {
-    "Manual Trigger": { "main": [[{ "node": "Upsert Itinerary", "type": "main", "index": 0 }]] }
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Prepare Itinerary Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Itinerary Rows": {
+      "main": [
+        [
+          {
+            "node": "Upsert Itinerary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert Itinerary": {
+      "main": [
+        [
+          {
+            "node": "Attach Days and Prep Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
   },
-  "settings": { "executionOrder": "v1" },
+  "settings": {
+    "executionOrder": "v1"
+  },
   "active": false
 }

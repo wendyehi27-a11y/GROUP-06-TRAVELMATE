@@ -145,14 +145,16 @@ begin
     departure_id,
     number_of_travellers,
     total_amount,
-    status
+    status,
+    outstanding_information
   ) values (
     v_customer_tolu,
     v_pkg_capetown,
     v_dep_capetown,
     2,
     4700000,
-    'Confirmed'
+    'Confirmed',
+    v_sentinel
   )
   returning id into v_booking_b;
 
@@ -204,14 +206,16 @@ begin
     departure_id,
     number_of_travellers,
     total_amount,
-    status
+    status,
+    outstanding_information
   ) values (
     v_customer_ngozi,
     v_pkg_zanzibar,
     v_dep_zanzibar,
     2,
     2900000,
-    'Confirmed'
+    'Confirmed',
+    v_sentinel
   )
   returning id into v_booking_c;
 

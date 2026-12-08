@@ -104,3 +104,19 @@ select incomplete_itineraries, outstanding_requirements
 -- delete from bookings
 --  where outstanding_information = 'Component 9 demo booking. Safe to delete.';
 -- commit;
+
+-- ---------------------------------------------------------------------
+-- G. Demo-booking results — compare with README "Expected Outputs".
+--    Expected: A = 1/4/1, B = 1/7/3, C = 1/6/1.
+-- ---------------------------------------------------------------------
+select b.id as booking_id,
+       count(distinct i.id) as itineraries,
+       count(distinct d.id) as days,
+       count(distinct p.id) as prep_items
+  from bookings b
+  left join itineraries i       on i.booking_id = b.id
+  left join itinerary_days d    on d.itinerary_id = i.id
+  left join preparation_items p on p.booking_id = b.id
+ where b.outstanding_information = 'Component 9 demo booking. Safe to delete.'
+ group by b.id
+ order by b.id;

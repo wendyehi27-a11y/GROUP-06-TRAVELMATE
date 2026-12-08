@@ -7,11 +7,14 @@ Workflow 2 (`02-build-itinerary.json`).
 
 Two ways to run:
 
-1) Inside an n8n Python Code node
-   ------------------------------
-   Paste the block at the bottom of this file (marked "n8n entry point")
-   into the Code node. `items` is supplied by n8n; `run(items)` returns
-   the list of items to hand to the next node.
+1) Inside an n8n Python (Native) Code node
+   ---------------------------------------
+   Workflow 2 embeds this file (everything above the "CLI-BEGIN" marker)
+   followed by one line: `return run(_items)`. n8n supplies `_items`;
+   `run(items)` returns the list of items for the next node. The task
+   runner must allow the import with N8N_RUNNERS_STDLIB_ALLOW=datetime.
+   scripts/validate_setup.py --repo . checks that Workflow 2 still
+   matches this file.
 
 2) As a standalone CLI (for offline testing)
    ----------------------------------------
@@ -286,6 +289,7 @@ def run(items):
     return out
 
 
+# >>> CLI-BEGIN (everything below is excluded from the n8n node)
 # ---------------------------------------------------------------------------
 # CLI (for offline testing)
 # ---------------------------------------------------------------------------
@@ -324,16 +328,14 @@ if __name__ == "__main__":
     import sys
     sys.exit(_cli(sys.argv[1:]))
 
-
 # ---------------------------------------------------------------------------
 # n8n entry point
 # ---------------------------------------------------------------------------
-# Paste EXACTLY the following three lines at the bottom of the Python Code
-# node in Workflow 2, after the class/function definitions above. Do not
-# paste this comment.
+# Workflow 2 appends exactly one line after the code above (this CLI block
+# is not embedded):
 #
-#   out = run(items)
-#   return out
+#   return run(_items)
 #
-# `items` and the `return` are provided by n8n's native Python runner.
+# Do not paste the CLI block into n8n: it calls sys.exit().
 # ---------------------------------------------------------------------------
+# <<< CLI-END
