@@ -26,8 +26,9 @@ The central database is the single source of truth for TravelMate. The website, 
 12. [AI used](#12-ai-used)
 13. [Screenshots](#13-screenshots)
 14. [Notes for other components](#14-notes-for-other-components)
-15. [Limitations and how they are handled](#15-limitations-and-how-they-are-handled)
-16. [Changing the database](#16-changing-the-database)
+15. [Database webhooks (live project only)](#15-database-webhooks-live-project-only)
+16. [Limitations and how they are handled](#16-limitations-and-how-they-are-handled)
+17. [Changing the database](#17-changing-the-database)
 
 ---
 
@@ -155,7 +156,7 @@ Every table has an `id` (internal number). Most also have a readable reference t
 | Table | Purpose | Key fields |
 |---|---|---|
 | `customers` | One row per customer | `customer_ref` (CUS-), `full_name`, `email` (unique, not case-sensitive), `phone`, `travel_preferences` |
-| `staff` | TravelMate staff, used for assignments | `full_name`, `email`, `role` |
+| `staff` | TravelMate staff, used for assignments | `full_name`, `email`, `role`, `is_active`, `auth_user_id` (optional link to the staff member's Supabase login) |
 
 Previous bookings and communication history come from the linked `bookings` and `communication_log` rows, summarised in the `v_customer_history` view.
 
@@ -190,7 +191,7 @@ Remaining capacity comes from `package_departures.spaces_available`.
 |---|---|---|
 | `bookings` | Confirmed travel bookings | `booking_ref` (BKG-), `customer_id`, `quotation_id`, `package_id` and `departure_id` (both empty for customised trips), `group_trip_id`, travel dates, `number_of_travellers`, `total_amount`, `status`, `outstanding_information` |
 | `payments` | One payment **record** per booking, created automatically | `payment_ref` (PAY-), `booking_id`, `customer_id`, `expected_amount`, `amount_recorded` (automatic), `outstanding_balance` (calculated), `last_payment_date`, `last_payment_reference`, `status` (automatic) |
-| `payment_entries` | Each payment or refund recorded by staff | `payment_id`, `entry_type` (Payment / Refund), `amount`, `payment_date`, `payment_reference`, `method`, `verified`, `verified_by` |
+| `payment_entries` | Each payment or refund recorded by staff | `payment_id`, `entry_type` (Payment / Refund), `amount`, `payment_date`, `payment_reference`, `method`, `verified`, `verified_by`, `rejected`, `rejected_by`, `rejected_at` (an entry cannot be both verified and rejected) |
 
 No real money is processed. These are records only.
 
@@ -275,7 +276,7 @@ These run automatically, whichever app or workflow changes the data. Statuses an
 | Capacity | A booking on a package departure is refused if it would exceed capacity ("Not enough spaces: X available, Y requested"). Booked spaces update automatically and the departure switches between Open and Full. Cancelled bookings free their spaces. |
 | Booking details | With a departure, the package and travel dates are filled in automatically, and a departure from a different package is refused. Without a departure (customised trips), a travel start date is required. |
 | Payment record | Every new booking automatically gets a payment record with the booking total as the expected amount. |
-| Payment status | Recalculated whenever a payment or refund entry changes: any unverified entry → Awaiting Verification; fully refunded → Refunded; recorded ≥ expected → Fully Paid; recorded > 0 → Partially Paid; otherwise Not Paid. Outstanding balance = expected − recorded. |
+| Payment status | Recalculated whenever a payment or refund entry changes. Only **verified** entries that were not rejected count: amount recorded = verified payments − verified refunds. Status: any entry still waiting for verification → Awaiting Verification; fully refunded → Refunded; recorded ≥ expected → Fully Paid; recorded > 0 → Partially Paid; otherwise Not Paid. Outstanding balance = expected − recorded. |
 | Duplicate scraped listings | A fingerprint of URL + package + destination + price is stored. A repeat is flagged `is_duplicate` and linked to the first copy. |
 | Currency codes | `price_currency` on scraped listings is trimmed, upper-cased and common symbols are converted to ISO codes (₦ → NGN, US$ → USD, € → EUR, £ → GBP). |
 | Last updated | `updated_at` is refreshed on every change to the main tables. |
@@ -288,8 +289,9 @@ These run automatically, whichever app or workflow changes the data. Statuses an
 |---|---|---|
 | `convert_quotation_to_booking(p_quotation_id)` | Turns an **Accepted** quotation into a booking (Component 6C). Copies customer, package, departure, dates, travellers and total, creates the payment record, checks capacity and sets the enquiry to Converted to Booking. Calling it again for the same quotation returns the existing booking instead of creating a duplicate. | SQL: `select * from convert_quotation_to_booking(1);` <br> Supabase RPC: `convert_quotation_to_booking` with `{"p_quotation_id": 1}` |
 | `expire_quotations()` | Sets Sent / Awaiting Response quotations past `valid_until` to Expired. Returns how many changed. Run daily from an n8n Schedule Trigger. | Supabase RPC: `expire_quotations` (no parameters) |
+| `is_authorized_payment_staff()` | Returns true when the signed-in user is linked (`staff.auth_user_id`) to an active Admin or Operations staff record. Used by the payment workflows (Component 7). | Supabase RPC: `is_authorized_payment_staff` |
 
-Both functions can be called by staff logins and n8n, not by website visitors.
+These functions can be called by staff logins and n8n, not by website visitors.
 
 ---
 
@@ -343,7 +345,8 @@ Built on `scraped_listings`. Duplicates are left out of the analysis (they are o
 
 - **Row Level Security is on for every table.**
 - **Logged-in staff** have full access to all tables, views and functions.
-- **Website visitors (public key, not logged in)** can only read destinations, Open packages and their Open / Full departures. They cannot see customers, bookings or payments.
+- **Website visitors (public key, not logged in)** can only read destinations, Open packages and their Open / Full departures, plus the market research listings and `v_research_…` views used by the public research dashboard (Component 4). They cannot see customers, bookings or payments.
+- Supabase also gives the public key basic table permissions by default; Row Level Security on every table is what actually blocks access, so it must stay switched on.
 - **n8n and the scraper** use the secret key, which bypasses security rules. It is stored only in n8n credentials or environment variables, never in the website, a Lovable app or this repository.
 - **Public sign-up is switched off.** Staff logins are created by the database owner in Supabase (Authentication → Users). Demo staff logins are available from the owner for testing and the presentation.
 - **Every login needs a matching `staff` record with the same email.** Apps use it to find the signed-in person's `staff_id` (for example, to record who wrote an enquiry note). When a new login is created, add a `staff` row with the same email.
@@ -414,7 +417,24 @@ None, by design. Statuses, money, capacity and duplicate detection are decided b
 
 ---
 
-## 15. Limitations and how they are handled
+## 15. Database webhooks (live project only)
+
+These webhooks call the n8n workflows of other components. They are set up in the live Supabase project (Database → Webhooks) and are **not** in `schema.sql`, because each one points to a team member's own n8n address. If the database is rebuilt, the component owners add them again.
+
+| Webhook | Table and event | Calls |
+|---|---|---|
+| `travelmate_new_enquiry` | enquiries, insert | Component 11 new enquiry messages |
+| `travelmate_quotation` | quotations, insert and update | Component 11 quotation messages |
+| `travelmate_booking` | bookings, insert | Component 11 booking confirmation |
+| `travelmate_payment` | payments, insert and update | Component 11 payment messages |
+| `travelmate_reservation` | reservations, insert and update | Components 8 and 11 reservation alerts |
+| `travelmate_itinerary` | itineraries, update | Component 11 itinerary updated message |
+| `travelmate_support_ticket` | support_tickets, insert | Component 11 support staff alert |
+| `travelmate_support_ai` | support_tickets, insert | Component 10 AI support summary (Google Gemini) |
+
+---
+
+## 16. Limitations and how they are handled
 
 | Limitation | How it is handled |
 |---|---|
@@ -429,7 +449,7 @@ None, by design. Statuses, money, capacity and duplicate detection are decided b
 
 ---
 
-## 16. Changing the database
+## 17. Changing the database
 
 To keep one consistent database:
 

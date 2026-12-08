@@ -45,6 +45,7 @@ create table if not exists staff (
   role        text not null default 'Agent'
               check (role in ('Admin','Agent','Operations','Support','Finance')),
   is_active   boolean not null default true,
+  auth_user_id uuid unique,          -- optional link to the staff member's Supabase login (auth.users.id)
   created_at  timestamptz not null default now()
 );
 
@@ -321,8 +322,12 @@ create table if not exists payment_entries (
   verified           boolean not null default false,
   verified_by        bigint references staff(id) on update cascade on delete set null,
   verified_at        timestamptz,
+  rejected           boolean not null default false,   -- staff rejected this entry after review
+  rejected_at        timestamptz,
+  rejected_by        bigint,
   notes              text,
-  created_at         timestamptz not null default now()
+  created_at         timestamptz not null default now(),
+  constraint payment_entries_verification_check check (not (verified = true and rejected = true))
 );
 
 
@@ -712,11 +717,12 @@ end;
 $$;
 
 -- 15c. Payment status by rules (never by AI):
---      any unverified entry -> Awaiting Verification
---      refunded in full      -> Refunded
---      recorded >= expected  -> Fully Paid
---      recorded > 0          -> Partially Paid
---      otherwise             -> Not Paid
+--      Only VERIFIED entries that were not rejected count towards the amount recorded.
+--      any entry still waiting for verification -> Awaiting Verification
+--      refunded in full                         -> Refunded
+--      recorded >= expected                     -> Fully Paid
+--      recorded > 0                             -> Partially Paid
+--      otherwise                                -> Not Paid
 create or replace function recompute_payment(p_payment_id bigint)
 returns void
 language plpgsql
@@ -740,9 +746,9 @@ begin
     return;
   end if;
 
-  select coalesce(sum(amount) filter (where entry_type = 'Payment'), 0),
-         coalesce(sum(amount) filter (where entry_type = 'Refund'), 0),
-         count(*) filter (where verified = false)
+  select coalesce(sum(amount) filter (where entry_type = 'Payment' and verified = true and rejected = false), 0),
+         coalesce(sum(amount) filter (where entry_type = 'Refund'  and verified = true and rejected = false), 0),
+         count(*) filter (where verified = false and rejected = false)
     into v_paid, v_refunded, v_unverified
     from payment_entries
    where payment_id = p_payment_id;
@@ -753,13 +759,16 @@ begin
     into v_last_date, v_last_ref
     from payment_entries
    where payment_id = p_payment_id
+     and entry_type = 'Payment'
+     and verified = true
+     and rejected = false
    order by payment_date desc, id desc
    limit 1;
 
-  if v_refunded > 0 and v_net <= 0 then
-    v_status := 'Refunded';
-  elsif v_unverified > 0 then
+  if v_unverified > 0 then
     v_status := 'Awaiting Verification';
+  elsif v_refunded > 0 and v_net <= 0 then
+    v_status := 'Refunded';
   elsif v_expected > 0 and v_net >= v_expected then
     v_status := 'Fully Paid';
   elsif v_net > 0 then
@@ -775,6 +784,24 @@ begin
          status                 = v_status
    where id = p_payment_id;
 end;
+$$;
+
+-- Payment staff check (used by the payment workflows, Component 7):
+-- true when the signed-in user is linked to an active Admin or Operations staff record
+create or replace function is_authorized_payment_staff()
+returns boolean
+language sql
+stable
+security definer
+set search_path to ''
+as $$
+  select exists (
+    select 1
+      from public.staff s
+     where s.auth_user_id = (select auth.uid())
+       and s.is_active = true
+       and lower(s.role) in ('admin', 'operations')
+  );
 $$;
 
 create or replace function payment_entries_recompute()
@@ -1444,6 +1471,9 @@ create policy public_read_open_packages on packages
   for select to anon using (status = 'Open');
 create policy public_read_departures on package_departures
   for select to anon using (status in ('Open','Full'));
+-- Market research data (Component 4) is public listing information, readable by the research dashboard
+create policy travelmate_public_read_scraped_listings on scraped_listings
+  for select to anon using (true);
 
 
 -- ---------------------------------------------------------------------
@@ -1459,8 +1489,14 @@ alter default privileges in schema public grant all on tables to service_role;
 alter default privileges in schema public grant all on sequences to service_role;
 alter default privileges in schema public grant execute on functions to service_role;
 
--- Website visitors: read only the three public tables (RLS policies above limit the rows)
-grant select on destinations, packages, package_departures to anon;
+-- Website visitors: read only the public tables (RLS policies above limit the rows)
+grant select on destinations, packages, package_departures, scraped_listings to anon;
+-- Public research dashboard (Component 4)
+grant select on v_research_listings, v_research_top_destinations, v_research_price_ranges,
+                v_research_experience_categories, v_research_common_experiences,
+                v_research_accommodation_trends, v_research_collection_timeline,
+                v_research_summary, v_research_flagged_listings, v_research_recent_activity
+   to anon;
 
 -- Logged-in staff: access is still limited by the row-level security policies
 grant all on all tables in schema public to authenticated;
@@ -1471,6 +1507,8 @@ revoke execute on function convert_quotation_to_booking(bigint) from public, ano
 revoke execute on function expire_quotations()                  from public, anon;
 grant  execute on function convert_quotation_to_booking(bigint) to authenticated, service_role;
 grant  execute on function expire_quotations()                  to authenticated, service_role;
+revoke execute on function is_authorized_payment_staff()        from public, anon;
+grant  execute on function is_authorized_payment_staff()        to authenticated, service_role;
 
 commit;
 
