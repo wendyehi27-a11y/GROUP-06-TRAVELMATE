@@ -4,11 +4,11 @@
 - **Owner:** Omofolawe Isaac
 - **Live website:** [Open TravelMate](https://travelmatewebsitebygroup06.netlify.app/)
 - **Tools:** HTML, CSS and vanilla JavaScript; Netlify hosting
-- **Status:** Public demo deployed; enquiry webhook connection is not configured
+- **Status:** Public demo deployed; C5 enquiry webhook is configured and awaiting live submission verification
 
 Component 1 introduces TravelMate to prospective travellers. Visitors can explore destinations and sample tour packages, learn about the service, review common questions and submit a travel enquiry.
 
-> Catalogue details, prices, departures, testimonials and contact information are sample content. The enquiry form currently saves submissions in the visitor's browser because the webhook URL in `config.js` is blank. It does not send enquiries to staff, process payments or confirm bookings.
+> Catalogue details, prices, departures, testimonials and contact information are sample content. The enquiry form sends submissions to the configured Component 5 webhook. It does not process payments or confirm bookings.
 
 ---
 
@@ -39,8 +39,9 @@ flowchart TD
   Visitor[Website visitor] --> Browse[Explore destinations and packages]
   Browse --> Form[Complete the enquiry form]
   Form --> Config{Webhook URL configured?}
-  Config -->|Yes| C11[Component 11 n8n workflow]
-  C11 --> DB[(Shared Supabase database)]
+  Config -->|Yes| C5[Component 5 enquiry intake]
+  C5 --> DB[(Shared Supabase database)]
+  DB --> C11[Component 11 notifications]
   Config -->|No| Demo[Save in this browser only]
 ```
 
@@ -51,7 +52,7 @@ The website does not connect directly to Supabase and contains no database key. 
 | Section | Visitor purpose |
 |---|---|
 | Hero and navigation | Introduce TravelMate and link to destinations, packages and the enquiry form |
-| Destinations | Show five destination cards and short destination guides |
+| Destinations | Show five destination cards with expandable destination details |
 | Our story | Explain the TravelMate brand promise |
 | Packages | Present six sample packages, prices and expandable sample itineraries |
 | Group travel | Invite families, friends and teams to plan a group trip |
@@ -82,19 +83,20 @@ Before sending, the website adds `status: "New"`, `source: "TravelMate website"`
 
 ### Configure the webhook
 
-1. Get the approved production webhook URL from the Component 11 owner.
-2. Put that URL in `enquiryWebhookUrl` in `config.js`.
-3. Deploy the updated website.
-4. Confirm with Component 11 that the workflow accepts the listed fields and writes the enquiry to the shared `enquiries` table.
+The current configured endpoint is `https://tega009.app.n8n.cloud/webhook/travelmate-enquiry`.
+
+1. Deploy the updated website.
+2. Submit a test enquiry and confirm Component 5 writes it to the shared `enquiries` table.
+3. Confirm the connected notification workflow sends its acknowledgement and staff alert.
 
 `config.js` is a public browser file. Put only the webhook URL there—never a Supabase service-role key, password or other secret.
 
-When the URL is blank, form submissions are stored under `travelmate-demo-enquiries` in the current browser's local storage. They are not shared with staff or other devices. If the configured webhook returns an error, the visitor sees a retry message and the form does not claim the enquiry was sent.
+If the URL is cleared, form submissions are stored under `travelmate-demo-enquiries` in the current browser's local storage. They are not shared with staff or other devices. If the configured webhook returns an error, the visitor sees a retry message and the form does not claim the enquiry was sent.
 
 ## 5. Run it locally
 
 1. Open `component-01-website/` in a browser, or use VS Code with the Live Server extension.
-2. For a live enquiry integration, configure the approved webhook URL in `config.js` first.
+2. The Component 5 enquiry webhook is configured in `config.js`; for live testing, use an approved test enquiry and confirm the record and notifications with the component owners.
 3. Make sure the browser has internet access for the remote images and fonts.
 
 ## 6. Files
@@ -104,13 +106,13 @@ When the URL is blank, form submissions are stored under `travelmate-demo-enquir
 | `index.html` | Website sections, package content and enquiry form |
 | `styles.css` | Visual design, layout and mobile breakpoints |
 | `script.js` | Mobile navigation, package selection and form submission |
-| `config.js` | Public webhook URL setting; currently blank |
+| `config.js` | Public webhook URL and browser-safe Supabase settings |
 | `README.md` | Component overview, setup, integration contract and limitations |
 
 ## 7. Limitations and next steps
 
 - The package catalogue and destination content are static samples, not live database data.
-- The enquiry workflow is not connected until the Component 11 webhook URL is configured and redeployed.
+- The C5 webhook URL is configured in source; live delivery still needs an end-to-end check after deployment.
 - Local demo enquiries remain in the browser that submitted them and are not visible in Component 12.
 - The example `hello@travelmate.example` address and weekday hours are placeholders.
 - This website does not accept payments or confirm bookings.

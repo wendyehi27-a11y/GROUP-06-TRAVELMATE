@@ -74,6 +74,7 @@ The dashboard uses the Component 3 schema and views documented in [`component-03
 | Enquiry follow-up | `v_enquiries_needing_followup`, `enquiries`, related `customers` |
 | Bookings not ready | `v_bookings_not_ready`, `bookings`, related `customers` and `packages` |
 | Upcoming trips | `v_upcoming_trips` |
+| Travel operations | `v_dashboard_operations`, `v_bookings_not_ready`, `v_upcoming_trips`, `itineraries` with `itinerary_days`, unresolved `preparation_items`, `v_reservations_awaiting_confirmation` |
 | Payments | `v_booking_payment_summary` |
 | Supplier reservations | `v_reservations_awaiting_confirmation`, `reservations`, `suppliers` |
 | Customer activity | `customers`, related `communication_log` |
@@ -81,6 +82,12 @@ The dashboard uses the Component 3 schema and views documented in [`component-03
 | Catalogue reports | `destinations`, `packages`, related `bookings` |
 
 The views are defined in Component 3's `schema.sql`. They centralize counts and operational rules so the dashboard does not invent its own status calculations.
+
+### Component 9 itinerary and preparation data
+
+The Operations page follows Component 9's shared data contract. The dashboard reads the `incomplete_itineraries` count from `v_dashboard_operations`, then lists the eligible bookings and checks their related itinerary days to show whether each has no itinerary header or an itinerary with no daily records. An itinerary counts as complete for this coverage check when it has at least one associated `itinerary_days` row. Eligible bookings have status `Pending`, `Confirmed` or `Awaiting Information` and a travel start date of today or later (Africa/Lagos date). The `itineraries` table has no status column.
+
+The page also lists unresolved rows from `preparation_items`, including their allowed item type, description and booking reference. Itinerary and preparation records are displayed from the shared database; C12 does not create or update them. Read access to these tables and their related booking/customer records must be allowed by Supabase RLS. The existing Component 9 seed scenarios describe workflow inputs and are not treated as proof that generated itinerary records exist.
 
 ## 4. Reports and exports
 
