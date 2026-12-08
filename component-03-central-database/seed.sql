@@ -432,9 +432,10 @@ begin
   -- 4. Group trip (Zanzibar Group Getaway) with participants
   -- -------------------------------------------------------------------
   insert into group_trips (group_name, package_id, departure_id, group_leader_id,
-                           number_of_travellers, status, created_at)
+                           number_of_travellers, status, leader_registration_complete,
+                           leader_documents_complete, created_at)
   select 'Musa and colleagues team retreat', pd.package_id, pd.id, c_ibrahim, 6, 'Confirmed',
-         now() - interval '50 days'
+         true, true, now() - interval '50 days'
     from package_departures pd where pd.id = dep_zgroup
   returning id into g_zanzibar;
 

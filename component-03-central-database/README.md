@@ -172,10 +172,10 @@ Previous bookings and communication history come from the linked `bookings` and 
 
 | Table | Purpose | Key fields |
 |---|---|---|
-| `group_trips` | A group booked on a departure | `group_ref` (GRP-), `package_id`, `departure_id`, `group_leader_id` → customers, `number_of_travellers`, `status` |
+| `group_trips` | A group booked on a departure | `group_ref` (GRP-), `package_id`, `departure_id`, `group_leader_id` → customers, `number_of_travellers`, `status`, `leader_registration_complete`, `leader_documents_complete` (the leader's own status; both default to false) |
 | `group_participants` | People in the group | `group_trip_id`, `customer_id` (optional link to an existing customer; the same customer cannot be added to a group twice), `full_name`, `email`, `phone`, `registration_complete`, `documents_complete` |
 
-Remaining capacity comes from `package_departures.spaces_available`.
+Remaining capacity comes from `package_departures.spaces_available`. When the group leader is also listed in `group_participants`, update the leader's completion status in both places so they stay the same.
 
 ### Enquiries and quotations (3D, 3E, Components 5 and 6)
 

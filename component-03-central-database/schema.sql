@@ -144,6 +144,10 @@ create table if not exists group_trips (
   number_of_travellers integer not null check (number_of_travellers > 0),
   status               text not null default 'Forming'
                        check (status in ('Forming','Confirmed','Cancelled','Completed')),
+  -- Group leader's own completion status (issue #4). If the leader is also a
+  -- participant row, keep both in step.
+  leader_registration_complete boolean not null default false,
+  leader_documents_complete    boolean not null default false,
   created_at           timestamptz not null default now()
 );
 
