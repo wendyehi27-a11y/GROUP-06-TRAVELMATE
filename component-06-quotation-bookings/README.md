@@ -1,7 +1,7 @@
 # Component 6 — TravelMate Quotation & Booking Dashboard
 
 - **Component:** 6 — Travel quotation and booking management
-- **Owner:** Obite Tega
+- **Owner:** Obite Tega, Omofolawe Isaac
 - **Live dashboard:** [TravelMate Quotation & Booking Dashboard](https://travelmate-c6-dashboard.netlify.app/)
 - **Database:** Component 3 shared Supabase project
 - **Tools:** HTML, CSS and vanilla JavaScript; Supabase Auth and REST API; Netlify hosting
