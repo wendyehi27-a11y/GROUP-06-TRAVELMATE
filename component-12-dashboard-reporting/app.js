@@ -6,7 +6,7 @@
   const content = document.querySelector('#page-content');
   const notice = document.querySelector('#notice');
   const titles = {overview:'Overview',enquiries:'Travel enquiries',bookings:'Bookings',payments:'Payment records',suppliers:'Suppliers & reservations',operations:'Travel operations',customers:'Customers',communications:'Communications',reports:'Management reports'};
-  let db, page='overview';
+  let db, page='overview', currentSession;
   const esc = v => String(v ?? '—').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const num = v => new Intl.NumberFormat('en-NG').format(Number(v || 0));
   const money = v => '₦' + new Intl.NumberFormat('en-NG',{maximumFractionDigits:0}).format(Number(v || 0));
@@ -17,6 +17,53 @@
   const status = s => `<span class="pill ${['Rejected','Cancelled','Failed'].includes(s)?'bad':['New','Pending','Requested','Awaiting Confirmation','Awaiting Information'].includes(s)?'warn':''}">${esc(s)}</span>`;
   async function rows(table, select='*', opts={}){ let q=db.from(table).select(select); if(opts.order)q=q.order(opts.order,{ascending:false}); if(opts.limit)q=q.limit(opts.limit); const {data,error}=await q; if(error)throw error; return data||[]; }
   async function view(name){ const {data,error}=await db.from(name).select('*'); if(error)throw error; return data?.[0]||{}; }
+  async function c7(action,payload={}){
+    if(!currentSession?.access_token)throw new Error('Please sign in again to use payment tools.');
+    const response=await fetch('/api/c7-payments',{method:'POST',headers:{'content-type':'application/json','authorization':`Bearer ${currentSession.access_token}`},body:JSON.stringify({action,payload})});
+    let result;try{result=await response.json();}catch{throw new Error('The payment service returned an unreadable response.');}
+    if(!response.ok||result.ok===false)throw new Error(result.message||result.error||`Payment service error (${response.status}).`);
+    return result.data??result;
+  }
+  const listFrom = value => Array.isArray(value)?value:Array.isArray(value?.payments)?value.payments:Array.isArray(value?.data)?value.data:Array.isArray(value?.items)?value.items:[];
+  const payValue = (row,...keys) => {for(const key of keys)if(row?.[key]!==undefined&&row[key]!==null)return row[key];return '—';};
+  async function payments(){
+    const [all,unverified,notReady]=await Promise.all([c7('list-payments'),c7('list-unverified'),c7('bookings-not-ready')]);
+    const paymentRows=listFrom(all), verifyRows=listFrom(unverified), bookingRows=listFrom(notReady);
+    content.innerHTML=heading('Payment records','Record, verify, edit and refund payment entries through Component 7.')+
+      `<div class="toolbar payment-tabs"><button class="primary" data-paytab="all">All payments (${num(paymentRows.length)})</button><button class="secondary" data-paytab="verify">To verify (${num(verifyRows.length)})</button><button class="secondary" data-paytab="not-ready">Bookings not ready (${num(bookingRows.length)})</button><button class="secondary" data-pay-action="record">Record payment</button></div><div id="payment-area"></div>`;
+    const area=document.querySelector('#payment-area');
+    const payTable=(data,detailMode=false)=>table([
+      {key:'booking_ref',label:'Booking',render:(v,r)=>`<button class="text-link" data-booking="${esc(payValue(r,'booking_ref'))}">${esc(payValue(r,'booking_ref'))}</button>`},
+      {key:'payment_ref',label:'Payment reference',render:(v,r)=>esc(payValue(r,'payment_ref','payment_reference','entry_id'))},
+      {key:'amount',label:'Amount',render:(v,r)=>money(payValue(r,'amount','amount_recorded'))},
+      {key:'payment_date',label:'Date',render:(v,r)=>date(payValue(r,'payment_date','created_at'))},
+      {key:'method',label:'Method',render:(v,r)=>esc(payValue(r,'method'))},
+      {key:'status',label:'Status',render:(v,r)=>{const value=payValue(r,'status','payment_status');return status(value==='—'?(r.is_verified||r.verified?'Verified':'Unverified'):value);}},
+      ...(detailMode?[{key:'actions',label:'Actions',render:(v,r)=>`<span class="row-actions">${!r.is_verified&&!r.verified?`<button class="text-link" data-verify="${esc(payValue(r,'payment_entry_id','id'))}">Verify</button><button class="text-link" data-edit="${esc(payValue(r,'payment_entry_id','id'))}">Edit</button>`:''}${r.is_verified||r.verified?'<small>Verified</small>':''}</span>`}]:[])
+    ],data);
+    async function showTab(tab){
+      document.querySelectorAll('[data-paytab]').forEach(b=>{b.className=b.dataset.paytab===tab?'primary':'secondary';});
+      if(tab==='all')area.innerHTML=`<div class="toolbar"><input id="payment-filter" placeholder="Filter by booking or payment reference…"><select id="payment-status-filter"><option value="">All statuses</option>${[...new Set(paymentRows.map(r=>payValue(r,'status','payment_status')).filter(v=>v!=='—'))].map(v=>`<option>${esc(v)}</option>`).join('')}</select></div>${panel('All payment entries',payTable(paymentRows))}`;
+      if(tab==='verify')area.innerHTML=panel('Payments to verify',payTable(verifyRows,true));
+      if(tab==='not-ready')area.innerHTML=panel('Bookings not ready',table([{key:'booking_ref',label:'Booking',render:(v,r)=>`<button class="text-link" data-booking="${esc(payValue(r,'booking_ref'))}">${esc(payValue(r,'booking_ref'))}</button>`},{key:'customer',label:'Customer',render:(v,r)=>esc(payValue(r,'customer_name','full_name'))},{key:'status',label:'Status',render:(v,r)=>status(payValue(r,'status'))},{key:'issues',label:'Issues',render:(v,r)=>esc(payValue(r,'issues','reason','readiness_issues'))}],bookingRows));
+      const filter=document.querySelector('#payment-filter'),statusFilter=document.querySelector('#payment-status-filter');const applyFilters=()=>{const term=(filter?.value||'').toLowerCase(),selected=statusFilter?.value||'';const filtered=paymentRows.filter(r=>JSON.stringify(r).toLowerCase().includes(term)&&(!selected||payValue(r,'status','payment_status')===selected));area.querySelector('.panel').innerHTML=`<div class="panel-title"><h3>All payment entries</h3></div>${payTable(filtered)}`;};if(filter)filter.oninput=applyFilters;if(statusFilter)statusFilter.onchange=applyFilters;
+    }
+    async function booking(ref){const rowsForBooking=listFrom(await c7('booking-payments',{booking_ref:ref}));area.innerHTML=heading(`Booking ${esc(ref)}`,'Recorded payments and refunds for this booking.')+`<div class="toolbar"><button class="secondary" data-paytab="all">← All payments</button><button class="secondary" data-pay-action="record" data-booking-ref="${esc(ref)}">Record payment</button><button class="secondary" data-pay-action="refund" data-booking-ref="${esc(ref)}">Record refund</button></div>${panel('Payments and refunds',payTable(rowsForBooking,true))}`;}
+    function form(kind,ref='',entry='',existing={}){
+      const refund=kind==='refund',edit=kind==='edit';const title=refund?'Record refund':edit?'Edit unverified payment':'Record payment';
+      const method=payValue(existing,'method');const methodOption=value=>`<option ${method===value?'selected':''}>${value}</option>`;
+      area.innerHTML=heading(title)+panel(title,`<form id="payment-form" class="payment-form"><input type="hidden" name="kind" value="${kind}"><input type="hidden" name="payment_entry_id" value="${esc(entry)}"><label>Booking reference<input name="booking_ref" required value="${esc(ref)}" ${edit?'readonly':''}></label>${edit?'<label>Payment entry ID<input readonly value="'+esc(entry)+'"></label>':''}<label>Amount (NGN)<input name="amount" type="number" min="1" step="0.01" required value="${edit?esc(payValue(existing,'amount','amount_recorded')):''}"></label><label>Payment date<input name="payment_date" type="date" required value="${edit?esc(String(payValue(existing,'payment_date')).slice(0,10)):''}"></label><label>Payment reference<input name="payment_reference" required value="${edit?esc(payValue(existing,'payment_reference','payment_ref')):''}"></label><label>Method<select name="method" required><option value="">Choose a method</option>${methodOption('Bank Transfer')}${methodOption('Cash')}${methodOption('Card')}</select></label><div class="form-actions"><button class="primary">${title}</button><button type="button" class="secondary" data-paytab="all">Cancel</button></div></form>`);
+    }
+    await showTab('all');
+    content.onclick=async e=>{
+      const tab=e.target.closest('[data-paytab]');if(tab){await showTab(tab.dataset.paytab);return;}
+      const b=e.target.closest('[data-booking]');if(b){await booking(b.dataset.booking);return;}
+      const action=e.target.closest('[data-pay-action]');if(action){form(action.dataset.payAction,action.dataset.bookingRef||'');return;}
+      const verify=e.target.closest('[data-verify]');if(verify){if(!confirm('Verify this payment entry?'))return;await c7('verify-payment',{payment_entry_id:verify.dataset.verify});setNotice('Payment verified.');await showPage('payments');return;}
+      const edit=e.target.closest('[data-edit]');if(edit){const row=[...paymentRows,...verifyRows].find(x=>String(payValue(x,'payment_entry_id','id'))===edit.dataset.edit);form('edit',payValue(row,'booking_ref'),edit.dataset.edit,row||{});return;}
+    };
+    content.onsubmit=async e=>{if(e.target.id!=='payment-form')return;e.preventDefault();const values=Object.fromEntries(new FormData(e.target));const kind=values.kind;delete values.kind;try{if(kind==='record'){delete values.payment_entry_id;await c7('record-payment',values);}else if(kind==='refund'){delete values.payment_entry_id;await c7('record-refund',values);}else{const {payment_entry_id,booking_ref,...updates}=values;await c7('update-payment',{payment_entry_id,...updates});}setNotice('Payment update saved.');await showPage('payments');}catch(err){setNotice(err.message);}};
+  }
   function metrics(items){return `<div class="cards">${items.map(([label,value,detail])=>`<article class="metric"><div class="label">${label}</div><strong>${esc(value ?? '—')}</strong><small>${detail||'From the shared database'}</small></article>`).join('')}</div>`;}
   function heading(title,sub=''){return `<div class="section-head"><div><h2>${title}</h2>${sub?`<p>${sub}</p>`:''}</div></div>`;}
   async function overview(){
@@ -67,8 +114,8 @@
   }
   function reportLinks(){return `<div class="report-grid">${[['Enquiries','enquiries'],['Bookings','bookings'],['Payment summary','payments'],['Operations','operations']].map(([n,p])=>`<button class="report-card" data-go="${p}"><span><b>${n}</b><small>Open report view</small></span><span>↗</span></button>`).join('')}</div>`;}
   function downloadCSV(data,name){if(!data?.length)return;const keys=Object.keys(data[0]);const cell=v=>`"${String(v??'').replace(/"/g,'""')}"`;const csv=[keys.map(cell).join(','),...data.map(r=>keys.map(k=>cell(r[k])).join(','))].join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download=`travelmate-${name.toLowerCase().replace(/\s+/g,'-')}.csv`;a.click();URL.revokeObjectURL(a.href);}
-  async function showPage(next){page=next;document.querySelectorAll('.nav-item').forEach(b=>b.classList.toggle('active',b.dataset.page===page));document.querySelector('#page-title').textContent=titles[page]||titles.overview;content.innerHTML='<div class="loading">Loading shared TravelMate data…</div>';setNotice('');try{if(page==='overview')await overview();else if(detail[page])await listing(page);else if(page==='suppliers')await suppliers();else if(page==='operations')await operations();else if(page==='communications')await communications();else if(page==='reports')await reports();}catch(e){content.innerHTML=`<div class="error-panel"><b>Could not load ${esc(titles[page])}.</b><p>${esc(e.message||'Check your connection and staff access, then refresh.')}</p></div>`;}}
-  function ready(session){gate.hidden=true;app.hidden=false;document.querySelector('#staff-email').textContent=session.user.email;page='overview';window.scrollTo(0,0);requestAnimationFrame(()=>window.scrollTo(0,0));showPage(page);}
+  async function showPage(next){page=next;document.querySelectorAll('.nav-item').forEach(b=>b.classList.toggle('active',b.dataset.page===page));document.querySelector('#page-title').textContent=titles[page]||titles.overview;content.innerHTML='<div class="loading">Loading shared TravelMate data…</div>';setNotice('');try{if(page==='overview')await overview();else if(page==='payments')await payments();else if(detail[page])await listing(page);else if(page==='suppliers')await suppliers();else if(page==='operations')await operations();else if(page==='communications')await communications();else if(page==='reports')await reports();}catch(e){content.innerHTML=`<div class="error-panel"><b>Could not load ${esc(titles[page])}.</b><p>${esc(e.message||'Check your connection and staff access, then refresh.')}</p></div>`;}}
+  function ready(session){currentSession=session;gate.hidden=true;app.hidden=false;document.querySelector('#staff-email').textContent=session.user.email;page='overview';window.scrollTo(0,0);requestAnimationFrame(()=>window.scrollTo(0,0));showPage(page);}
   if(!window.supabase||!config.supabaseUrl||!config.publishableKey){error.textContent='Dashboard connection config is missing.';}else{
     db=window.supabase.createClient(config.supabaseUrl,config.publishableKey);db.auth.getSession().then(({data})=>data.session&&ready(data.session));
     document.querySelector('#login-form').addEventListener('submit',async e=>{e.preventDefault();error.textContent='Signing in…';const f=new FormData(e.currentTarget);const {data,error:err}=await db.auth.signInWithPassword({email:f.get('email'),password:f.get('password')});if(err){error.textContent=err.message;return;}error.textContent='';ready(data.session);});

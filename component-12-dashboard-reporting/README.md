@@ -4,10 +4,10 @@
 - **Owner:** Omofolawe Isaac
 - **Live dashboard:** [Open the TravelMate staff sign-in page](https://travelmatestaffdashboardbygroup06.netlify.app/)
 - **Database:** Component 3 shared Supabase project
-- **Status:** Public dashboard deployed; staff authentication and authorized database access are required to view live records
+- **Status:** Public dashboard deployed; payment actions use Component 7 workflows through a protected Netlify Function
 - **Access model:** Supabase Auth + the shared database's Row Level Security (RLS)
 
-Component 12 gives authorized TravelMate staff one place to review enquiries, bookings, payment records, supplier reservations, trip readiness, customer activity and reports. It reads the shared database and does not make changes to operational records.
+Component 12 gives authorized TravelMate staff one place to review enquiries, bookings, payment records, supplier reservations, trip readiness, customer activity and reports. Payment recording, verification, editing and refunds go through Component 7 workflows; C12 does not write payment entries directly to Supabase.
 
 > The dashboard code does not contain a staff password or Supabase service-role key. The public URL exposes the sign-in page; access to records depends on Supabase Auth and the project's RLS policies.
 
@@ -21,9 +21,10 @@ Component 12 gives authorized TravelMate staff one place to review enquiries, bo
 4. [Reports and exports](#4-reports-and-exports)
 5. [Run it locally](#5-run-it-locally)
 6. [Staff sign-in and permissions](#6-staff-sign-in-and-permissions)
-7. [Data boundaries and known gaps](#7-data-boundaries-and-known-gaps)
-8. [Files](#8-files)
-9. [Troubleshooting](#9-troubleshooting)
+7. [Payment integration setup](#7-payment-integration-setup)
+8. [Data boundaries and known gaps](#8-data-boundaries-and-known-gaps)
+9. [Files](#9-files)
+10. [Troubleshooting](#10-troubleshooting)
 
 ---
 
@@ -34,7 +35,7 @@ Component 12 gives authorized TravelMate staff one place to review enquiries, bo
 | Overview | Enquiry and booking totals, upcoming trips, customer counts, itinerary gaps, outstanding requirements and reservations waiting for a supplier |
 | Enquiries | Recent enquiry records and follow-ups due |
 | Bookings | Booking references, customers, packages, travel dates, traveller counts, amounts and status |
-| Payment records | Expected amount, amount recorded, balance and payment status; records only, no money is processed |
+| Payment records | Payment list, booking payment history, verify queue, bookings not ready, record, verify, edit and refund actions |
 | Suppliers and reservations | Active supplier totals and reservation confirmation status |
 | Travel operations | Upcoming trips, incomplete itineraries and bookings that still need information, payment or supplier confirmation |
 | Customers | Customer records stored in the shared database |
@@ -53,16 +54,21 @@ flowchart LR
   RLS --> DB[(Component 3 shared database)]
   DB --> Views[Dashboard and reporting views]
   Views --> Browser
+  Browser -->|signed-in staff session| Function[Netlify payment function]
+  Function -->|active staff check and server key| C7[Component 7 n8n workflows]
+  C7 --> Function
+  Function --> Browser
 ```
 
 1. A staff member signs in with a Supabase Auth account.
 2. The browser uses the Supabase project URL and publishable key to create an authenticated session.
 3. Dashboard queries use that session and the permissions granted by Supabase RLS.
-4. The dashboard displays database views and records. It does not call the n8n database-webhook URLs.
+4. Read-only pages display database views and records.
+5. Payment actions go through the Netlify Function, which validates the Supabase session and active staff record before forwarding the request to C7. The C7 API key stays in Netlify's server environment.
 
 The publishable key is intended for browser use. It does not grant admin access by itself. Never replace it with a service-role key.
 
-**Current schema security caveat:** Component 3's checked-in `schema.sql` section 17 creates a `FOR ALL` policy for the `authenticated` role on every table and grants that role all table privileges. The same section says this should be replaced with a staff-table check before going live. The dashboard UI has no write actions, but the database policy is broader than this UI: any authenticated account may have full table access under that schema. Component 3 should restrict access to active staff and grant only the operations each component needs before treating this as production-safe. Confirm the deployed project's actual policies with the database owner.
+**Current schema security caveat:** Component 3's checked-in `schema.sql` section 17 creates a `FOR ALL` policy for the `authenticated` role on every table and grants that role all table privileges. The same section says this should be replaced with a staff-table check before going live. The payment page now has write actions through the C7 server proxy, while the rest of the dashboard remains read-only. The database policy is broader than this UI: any authenticated account may have full table access under that schema. Component 3 should restrict access to active staff and grant only the operations each component needs before treating this as production-safe. Confirm the deployed project's actual policies with the database owner.
 
 ## 3. Pages and data sources
 
@@ -75,7 +81,8 @@ The dashboard uses the Component 3 schema and views documented in [`component-03
 | Bookings not ready | `v_bookings_not_ready`, `bookings`, related `customers` and `packages` |
 | Upcoming trips | `v_upcoming_trips` |
 | Travel operations | `v_dashboard_operations`, `v_bookings_not_ready`, `v_upcoming_trips`, `itineraries` with `itinerary_days`, unresolved `preparation_items`, `v_reservations_awaiting_confirmation` |
-| Payments | `v_booking_payment_summary` |
+| Payment summary report | `v_booking_payment_summary` |
+| Payments page | Component 7 payment list, booking payments, unverified payments, bookings not ready and payment action endpoints |
 | Supplier reservations | `v_reservations_awaiting_confirmation`, `reservations`, `suppliers` |
 | Customer activity | `customers`, related `communication_log` |
 | Communications | `communication_log` |
@@ -102,12 +109,12 @@ The Reports page provides these CSV-exportable reports:
 7. Travel operations
 8. Payment record summary
 
-CSV files are generated in the browser from the rows loaded for the selected report. The dashboard does not write exported files back to Supabase.
+CSV files are generated in the browser from the rows loaded for the selected report. The dashboard does not write exported files back to Supabase. The payment summary CSV still uses the database summary view; payment actions use C7.
 
 ## 5. Run it locally
 
 1. Download or clone the repository and open `component-12-dashboard-reporting/`.
-2. Create a local `config.local.js` beside `index.html`:
+2. Create a local `config.local.js` beside `index.html` and run the folder with Netlify Dev so the payment function is available:
 
    ```js
    window.TRAVELMATE_DASHBOARD_CONFIG = {
@@ -133,25 +140,39 @@ For a staff member to view dashboard data, the project owner must ensure that:
 
 If login says the credentials are invalid, the project owner should confirm the account and reset its password. If login succeeds but a page reports a permission or query error, the project owner should inspect the relevant RLS policy, view access and underlying table grants.
 
-## 7. Data boundaries and known gaps
+## 7. Payment integration setup
 
-- **Read-only dashboard UI:** The dashboard does not record, verify, update or refund payments. Those actions need a separately approved, protected integration matching Component 7's contract. This UI limitation does not make the underlying database read-only; see the current schema security caveat above.
+The Netlify site needs these environment variables before payment actions can run:
+
+- `C7_API_KEY`: the Component 7 shared key, stored only in Netlify's server environment
+- `SUPABASE_URL`: the shared Supabase project URL
+- `SUPABASE_PUBLISHABLE_KEY`: the public publishable key, used by the function to validate the signed-in staff session
+
+The key shared in the chat screenshot is exposed, so treat it as demo-only and replace it after the demo. Store the active value through Netlify's environment-variable settings. Do not put it in `config.js`, `config.local.js`, browser code, GitHub or a public workflow export.
+
+The function validates Supabase Auth and requires a matching active row in `staff`. It supplies the staff ID for verification and allows refunds only for staff with the `Admin` role. C7 remains responsible for payment rules and records. C12 displays C7 error messages to staff.
+
+## 8. Data boundaries and known gaps
+
+- **Payment access:** The C12 payment screen depends on the Netlify function and rotated server key being configured. Until then, payment actions show a setup error. This UI limitation does not make the underlying database read-only; see the current schema security caveat above.
 - **Component 2 demo data:** Component 2 reports that its customer and group records currently come from a browser-based demo store. Those records are not automatically available to Component 12 through Supabase. Its package and departure records use the shared database. Customer and group reporting requires those application records to be synchronized into the shared schema.
 - **Schema is authoritative:** Component 2's application-level field names are not proof that matching database columns exist. Use Component 3's schema and the actual deployed project as the source of truth.
-- **No real payments:** Payment amounts shown are records from the shared database; this interface does not charge cards or transfer money.
+- **No real payments:** C12 records payment and refund entries through C7 for demonstration and reconciliation; it does not charge cards or transfer money.
 - **External assets:** Google Fonts and Supabase JS are loaded from external CDNs, so an internet connection is required.
 
-## 8. Files
+## 9. Files
 
 | File | Purpose |
 |---|---|
 | `index.html` | Sign-in screen and dashboard page structure |
 | `styles.css` | Responsive layout and visual styles |
-| `app.js` | Supabase authentication, read queries, page rendering and CSV export |
+| `app.js` | Supabase authentication, read queries, payment pages and CSV export |
+| `netlify/functions/c7-payments.js` | Staff-checked server-side proxy for Component 7 payment workflows |
+| `netlify.toml` | Netlify function and API route configuration |
 | `config.local.js` | Local project URL and publishable key; ignored by Git |
 | `.gitignore` | Keeps local runtime configuration out of commits |
 
-## 9. Troubleshooting
+## 10. Troubleshooting
 
 | What you see | Check |
 |---|---|
@@ -160,5 +181,7 @@ If login says the credentials are invalid, the project owner should confirm the 
 | Login succeeds, but a page fails to load | Check RLS policies, grants and the view/table names in the Component 3 schema. |
 | A customer or group record is missing | Confirm that it has been synchronized from Component 2's browser demo store into the shared database. |
 | A report is empty | Confirm that the shared database has sample or live rows for that report and that the signed-in user can read them. |
+| Payment tools say they are not configured | Add `C7_API_KEY`, `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` to the Netlify site environment, then redeploy. |
+| The active staff record cannot be checked | Confirm the Supabase email matches an active `staff.email` row and that the user's RLS policies allow the function to read it. |
 
 For schema changes, coordinate with Component 3 and update the dashboard queries and this document together.
