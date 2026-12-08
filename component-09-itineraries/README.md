@@ -1,4 +1,4 @@
- # TravelMate — Component 9: Travel Itinerary Management
+# TravelMate — Component 9: Travel Itinerary Management
 
 Automated itinerary generation for confirmed TravelMate bookings. Component 9 uses **n8n, Python and Supabase** to generate an itinerary, its daily travel plan, and a checklist of outstanding preparation tasks.
 
@@ -66,8 +66,8 @@ It does not handle payments, bookings, pricing or reservations.
 
 The component uses a sequence of n8n workflows to retrieve bookings, process itinerary information and save the results to Supabase.
 
-```text
-             Manual Trigger
+```text                       
+            Manual Trigger
                    |
                    v
         WF1: Fetch Confirmed Bookings
@@ -75,17 +75,16 @@ The component uses a sequence of n8n workflows to retrieve bookings, process iti
                    v
         WF2: Build Itinerary (Python)
                    |
-          +--------+---------+
-          |        |         |
-          v        v         v
-        WF3      WF4       WF5
-      Create    Create    Create
-     Itinerary   Days    Prep Items
-          |        |         |
-          v        v         v
-      itineraries itinerary_days preparation_items
+                   v
+        WF3: Create Itinerary ---------> itineraries
+                   |
+                   v
+        WF4: Create Itinerary Days ----> itinerary_days
+                   |
+                   v
+        WF5: Create Preparation Items -> preparation_items
 ```
-
+WF1 triggers WF2 to WF5 using WF5 using Execute Workflow nodes
 The detailed architecture and workflow sequence are documented in [`docs/architecture.md`](docs/architecture.md).
 
 ## 4. Technologies Used
@@ -140,7 +139,7 @@ Before setting up Component 9, ensure that you have:
 
 - A configured TravelMate Supabase project with the shared database schema and seed data already applied.
 - Access to the relevant booking, reservation and supplier tables.
-- n8n v1.60 or later.
+- - n8n version that supports the Python (Native) Code node and external task runners (tested on v`2.40.7`).
 - Docker Desktop or another Docker host.
 - An n8n deployment configured to use the external Python task runner.
 - Access to the Supabase project URL and service-role key.
@@ -158,6 +157,7 @@ Configure the required environment variables in the Docker Compose configuration
 | `N8N_RUNNERS_MODE` | Yes | Sets the runner mode to `external` |
 | `N8N_RUNNERS_AUTH_TOKEN` | Yes | Authenticates communication with the external runner |
 | `GENERIC_TIMEZONE` | Recommended | Sets the workflow timezone, e.g. `Africa/Lagos` |
+| `N8N_RUNNERS_STDLIB_ALLOW` | Yes (runner service) | Allows the Python standard-library modules used by WF2, e.g. `datetime` |
 
 Ensure that `N8N_RUNNERS_AUTH_TOKEN` has the same value in the n8n and runner service configurations.
 
@@ -200,7 +200,7 @@ To import them:
 1. Open your n8n instance.
 2. Navigate to **Workflows**.
 3. Select **Import from File**.
-4. Import the JSON files from the `workflows/` directory.
+4. Import WF2 to WF5 first, then WF1. Note each workflow's ID from its URL and enter them in the four "Run WF…" Execute Workflow nodes in WF1.
 5. Open each HTTP Request node and select the `Supabase Service Role` credential.
 6. Confirm that the Supabase URL references `{{$env.SUPABASE_URL}}`.
 7. Save each workflow.
@@ -213,7 +213,7 @@ Component 9 uses Python for itinerary generation.
 
 The main implementation is:
 
-` scripts/build_itinerary.py `
+`scripts/build_itinerary.py`
 
 The Python Code node in `02-build-itinerary.json` uses the same itinerary-building logic.
 
@@ -230,18 +230,17 @@ No additional Python packages are required.
 
 ## 11. Running the Workflows
 
-After configuring Supabase, n8n credentials and the Python task runner, execute the workflows in the following order:
+Execute **WF1 – Get Confirmed Bookings** only. It retrieves confirmed bookings without an itinerary and calls the remaining workflows in order:
 
-| Order | Workflow | Responsibility |
+| Step | Workflow | Responsibility |
 |---|---|---|
-| 1 | WF1 – Get Confirmed Bookings | Retrieves confirmed bookings |
-| 2 | WF2 – Build Itinerary | Processes booking information using Python |
-| 3 | WF3 – Create Itinerary | Creates the itinerary record |
-| 4 | WF4 – Create Itinerary Days | Creates the daily travel plan |
-| 5 | WF5 – Create Preparation Items | Creates outstanding preparation tasks |
+| 1 | WF1 – Get Confirmed Bookings | Retrieves bookings and starts the chain |
+| 2 | WF2 – Build Itinerary | Builds itinerary, days and preparation items (Python) |
+| 3 | WF3 – Create Itinerary | Upserts the itinerary and returns its id |
+| 4 | WF4 – Create Itinerary Days | Inserts the daily plan |
+| 5 | WF5 – Create Preparation Items | Inserts new preparation items |
 
-Start by executing WF1 to inspect the confirmed booking data. Continue with the remaining workflows in sequence.
-
+WF2 to WF5 are called by WF1 and are not run on their own. The final "Run Summary" node reports the totals.
 ## 12. Testing and Verification
 
 Component 9 includes two SQL scripts:
@@ -282,10 +281,11 @@ These figures represent the expected results for the supplied simulated test dat
 | Issue | Possible solution |
 |---|---|
 | `401 Unauthorized` | Confirm that both `Authorization` and `apikey` headers are configured correctly. |
-| `409 duplicate key` on `/itineraries` | Check the `resolution=merge-duplicates` preference header. |
+| `409 duplicate key` on `/itineraries` | Check the `resolution=merge-duplicates` preference header and that the URL includes `?on_conflict=booking_id`. |
 | `409 duplicate key` on `/itinerary_days` | Check the `resolution=ignore-duplicates` preference header. |
 | Workflow 3 returns no `id` | Confirm that `return=representation` is included in the `Prefer` header. |
-| Python node reports `items is not defined` | Confirm that the Code node uses Python (Native) and Run Once for All Items. |
+| Python node reports `_items` or `items` is not defined | Confirm the Code node language is Python (Native), mode is Run Once for All Items, and the code uses `_items`. |
+| Python node reports a blocked import | Add `N8N_RUNNERS_STDLIB_ALLOW: "datetime"` to the runner service. |
 | Python runner connection fails | Check the external runner configuration and matching authentication tokens. |
 
 For additional troubleshooting information, see [`docs/testing-and-troubleshooting.md`](docs/testing-and-troubleshooting.md).

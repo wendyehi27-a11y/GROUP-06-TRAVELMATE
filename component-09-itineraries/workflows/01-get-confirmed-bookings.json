@@ -7,19 +7,31 @@
       "name": "Manual Trigger",
       "type": "n8n-nodes-base.manualTrigger",
       "typeVersion": 1,
-      "position": [200, 300]
+      "position": [
+        200,
+        300
+      ]
     },
     {
       "parameters": {
         "url": "={{ $env.SUPABASE_URL }}/rest/v1/bookings",
         "authentication": "genericCredentialType",
-        "genericAuthType": "httpHeaderAuth",
+        "genericAuthType": "httpCustomAuth",
         "sendQuery": true,
         "queryParameters": {
           "parameters": [
-            { "name": "status", "value": "eq.Confirmed" },
-            { "name": "select", "value": "id,booking_ref,customer_id,package_id,departure_id,group_trip_id,travel_start_date,travel_end_date,number_of_travellers,outstanding_information,status,customers(id,full_name,email,phone),packages(id,name,duration_days,accommodation_details,included_activities,destinations(id,name,country)),reservations(id,service_required,status,suppliers(id,name,category,services_offered)),itineraries(id)" },
-            { "name": "order", "value": "id.asc" }
+            {
+              "name": "status",
+              "value": "eq.Confirmed"
+            },
+            {
+              "name": "select",
+              "value": "id,booking_ref,customer_id,package_id,departure_id,group_trip_id,travel_start_date,travel_end_date,number_of_travellers,outstanding_information,status,customers(id,full_name,email,phone),packages(id,name,duration_days,accommodation_details,included_activities,destinations(id,name,country)),reservations(id,service_required,status,suppliers(id,name,category,services_offered)),itineraries(id)"
+            },
+            {
+              "name": "order",
+              "value": "id.asc"
+            }
           ]
         },
         "options": {}
@@ -28,7 +40,10 @@
       "name": "Fetch Confirmed Bookings",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [440, 300]
+      "position": [
+        440,
+        300
+      ]
     },
     {
       "parameters": {
@@ -38,24 +53,219 @@
       "name": "Flag Existing Itineraries",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [680, 300]
+      "position": [
+        680,
+        300
+      ]
     },
     {
       "parameters": {
-        "jsCode": "// Split into to_build (no itinerary yet) and skipped (already done).\nconst toBuild = $input.all().filter(i => !i.json.already_has_itinerary);\nconst skipped = $input.all().filter(i => i.json.already_has_itinerary);\nreturn [\n  { json: { kind: 'summary', total: $input.all().length, to_build: toBuild.length, skipped: skipped.map(s => s.json.booking_ref) } },\n  ...toBuild\n];"
+        "jsCode": "// Only bookings without an itinerary continue to Workflow 2.\n// If there is nothing to build, no items are returned and the chain stops here.\nreturn $input.all().filter(i => !i.json.already_has_itinerary);"
       },
-      "id": "c9-01-split",
-      "name": "Split Build / Skip",
+      "id": "c9-01-keep",
+      "name": "Keep Bookings To Build",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [920, 300]
+      "position": [
+        920,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_WF2_ID",
+          "mode": "id"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "c9-01-wf2",
+      "name": "Run WF2 - Build Itinerary",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        1160,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_WF3_ID",
+          "mode": "id"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "c9-01-wf3",
+      "name": "Run WF3 - Create Itinerary",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        1400,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_WF4_ID",
+          "mode": "id"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "c9-01-wf4",
+      "name": "Run WF4 - Create Itinerary Days",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        1640,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_WF5_ID",
+          "mode": "id"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "c9-01-wf5",
+      "name": "Run WF5 - Create Preparation Items",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        1880,
+        300
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Runs after Workflow 5 finishes.\nconst all = $('Flag Existing Itineraries').all();\nconst toBuild = all.filter(i => !i.json.already_has_itinerary);\nconst skipped = all.filter(i => i.json.already_has_itinerary);\nconst inserted = $input.all().filter(i => i.json && i.json.id !== undefined);\nreturn [{ json: {\n  confirmed_bookings: all.length,\n  bookings_sent_to_build: toBuild.length,\n  skipped_existing: skipped.map(s => s.json.booking_ref),\n  preparation_items_inserted: inserted.length\n} }];"
+      },
+      "id": "c9-01-summary",
+      "name": "Run Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2120,
+        300
+      ]
     }
   ],
   "connections": {
-    "Manual Trigger": { "main": [[{ "node": "Fetch Confirmed Bookings", "type": "main", "index": 0 }]] },
-    "Fetch Confirmed Bookings": { "main": [[{ "node": "Flag Existing Itineraries", "type": "main", "index": 0 }]] },
-    "Flag Existing Itineraries": { "main": [[{ "node": "Split Build / Skip", "type": "main", "index": 0 }]] }
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Fetch Confirmed Bookings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Confirmed Bookings": {
+      "main": [
+        [
+          {
+            "node": "Flag Existing Itineraries",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Flag Existing Itineraries": {
+      "main": [
+        [
+          {
+            "node": "Keep Bookings To Build",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep Bookings To Build": {
+      "main": [
+        [
+          {
+            "node": "Run WF2 - Build Itinerary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run WF2 - Build Itinerary": {
+      "main": [
+        [
+          {
+            "node": "Run WF3 - Create Itinerary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run WF3 - Create Itinerary": {
+      "main": [
+        [
+          {
+            "node": "Run WF4 - Create Itinerary Days",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run WF4 - Create Itinerary Days": {
+      "main": [
+        [
+          {
+            "node": "Run WF5 - Create Preparation Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run WF5 - Create Preparation Items": {
+      "main": [
+        [
+          {
+            "node": "Run Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
   },
-  "settings": { "executionOrder": "v1" },
+  "settings": {
+    "executionOrder": "v1"
+  },
   "active": false
 }

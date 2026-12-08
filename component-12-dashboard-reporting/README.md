@@ -144,11 +144,11 @@ If login says the credentials are invalid, the project owner should confirm the 
 
 The Netlify site needs these environment variables before payment actions can run:
 
-- `C7_API_KEY`: the rotated Component 7 shared key, stored only in Netlify's server environment
+- `C7_API_KEY`: the Component 7 shared key, stored only in Netlify's server environment
 - `SUPABASE_URL`: the shared Supabase project URL
 - `SUPABASE_PUBLISHABLE_KEY`: the public publishable key, used by the function to validate the signed-in staff session
 
-The key shared in the chat screenshot must be rotated before configuration. Add its replacement through Netlify's environment-variable settings, then redeploy. Do not put it in `config.js`, `config.local.js`, browser code, GitHub or a public workflow export.
+The key shared in the chat screenshot is exposed, so treat it as demo-only and replace it after the demo. Store the active value through Netlify's environment-variable settings. Do not put it in `config.js`, `config.local.js`, browser code, GitHub or a public workflow export.
 
 The function validates Supabase Auth and requires a matching active row in `staff`. It supplies the staff ID for verification and allows refunds only for staff with the `Admin` role. C7 remains responsible for payment rules and records. C12 displays C7 error messages to staff.
 
@@ -181,7 +181,7 @@ The function validates Supabase Auth and requires a matching active row in `staf
 | Login succeeds, but a page fails to load | Check RLS policies, grants and the view/table names in the Component 3 schema. |
 | A customer or group record is missing | Confirm that it has been synchronized from Component 2's browser demo store into the shared database. |
 | A report is empty | Confirm that the shared database has sample or live rows for that report and that the signed-in user can read them. |
-| Payment tools say they are not configured | Add the rotated `C7_API_KEY`, `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` to the Netlify site environment, then redeploy. |
+| Payment tools say they are not configured | Add `C7_API_KEY`, `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` to the Netlify site environment, then redeploy. |
 | The active staff record cannot be checked | Confirm the Supabase email matches an active `staff.email` row and that the user's RLS policies allow the function to read it. |
 
 For schema changes, coordinate with Component 3 and update the dashboard queries and this document together.

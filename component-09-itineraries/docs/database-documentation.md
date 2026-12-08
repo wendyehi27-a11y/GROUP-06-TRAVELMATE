@@ -20,9 +20,11 @@ Component 9 uses exactly these tables from `schema.sql`.
 | `version` | Workflow 2 → 3 | integer default 1 |
 | `last_shared_at` | (not set) | Component 11 |
 
-**Why `booking_id` is UNIQUE:** the entire duplicate-prevention strategy of
-Component 9 rests on it. Workflow 3's `Prefer: resolution=merge-duplicates`
-inserts new rows and returns existing ones, so re-running is safe.
+**Why `booking_id` is UNIQUE:** the duplicate-prevention strategy of Component 9
+rests on it. Workflow 3 posts to `/itineraries?on_conflict=booking_id` with
+`Prefer: resolution=merge-duplicates`, so a row for an existing booking is
+updated and returned instead of duplicated. Workflow 1 also skips bookings that
+already have an itinerary, so re-running is safe.
 
 ## `itinerary_days`
 
@@ -71,15 +73,28 @@ inserts new rows and returns existing ones, so re-running is safe.
 - `authenticated` staff can also read; Component 9 does not add policies.
 - The website (`anon`) cannot see itineraries or preparation items.
 
-## `database/component_9_seed.sql`
+## Component 9 database scripts
 
-Adds **simulated** confirmed bookings that have no itinerary, with at least
-one missing optional relationship per case (no package, no supplier, etc.).
-The script is safe to re-run because it wraps everything in a `do` block
-that first checks for a per-script sentinel row and raises to abort if it
-has already run.
+To avoid modifying the global `seed.sql` owned by Component 3, Component 9 ships its own scripts in `database/`.
 
-See the file for the exact SQL.
+**`component_9_seed.sql`** adds three simulated Confirmed bookings:
+
+- **Booking A:** no package, no departure, no reservations.
+- **Booking B:** package and departure, one `Requested` and one `Rejected` reservation.
+- **Booking C:** package and departure, no reservations.
+
+It is safe to re-run: every demo booking carries the sentinel text
+`Component 9 demo booking. Safe to delete.` in `outstanding_information`. If any
+such row exists, the script raises a NOTICE and changes nothing.
+
+**`component_9_verify.sql`** is read-only (sections A–E and G). It checks for
+orphans, duplicates, day-count mismatches, dashboard counts and per-booking
+results. Section F is commented-out cleanup for the demo data.
+
+**Note on triggers:** the seed inserts bookings and reservations. The existing
+schema has triggers that create payment records for new bookings, and database
+webhooks (Component 11) may send Telegram alerts for new reservations. In a
+shared environment, mute these automations or expect test notifications.
 
 ## Database Additions (Component 9)
 
